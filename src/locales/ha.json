@@ -814,6 +814,14 @@
     "library": { "title": "Hikimar da ta dace a koma gare ta", "body": "Bincika Nassi da hikimar rayuwa, sannan ka adana abin da kake son riƙewa.", "action": "Ziyarci Ɗakin Karatu" },
     "account": { "title": "Kai ne ke da iko", "body": "Harshe, sirri, sanarwa, daidaitawa, da duk zaɓuɓɓukanka suna tare a Asusun.", "action": "Buɗe Asusun" }
   },
+  "scriptureOrigins": {
+    "title": "Harshen asali",
+    "source": "Duba rubutun asali",
+    "hbo": "Ibranancin Littafi Mai Tsarki",
+    "grc": "Helenancin Koine",
+    "proverbs1522Sod": "A nan kalmar tana nufin shawara ko tattaunawa. Karin maganar ya bambanta yin shiri ba tare da neman shawara ba da barin masu ba da shawara su auna shirin. Yana ƙarfafa neman shawara, amma ba ya tabbatar da nasara.",
+    "philippians411Autarkes": "A nan kalmar tana nufin gamsuwa da abin da mutum yake da shi. Tana iya nufin dogaro da kai, amma Bulus ya koyi gamsuwa a lokacin rashi da kuma lokacin yalwa. A aya ta 13 ya ce ƙarfinsa ya fito daga wanda yake ƙarfafa shi, ba daga kansa ba."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Hikima don yanke shawara",

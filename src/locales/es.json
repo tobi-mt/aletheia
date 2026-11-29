@@ -814,6 +814,14 @@
     "library": { "title": "Sabiduría a la que vale la pena volver", "body": "Explora las Escrituras y la sabiduría práctica, y guarda lo que quieras llevar contigo.", "action": "Visitar Biblioteca" },
     "account": { "title": "Tú mantienes el control", "body": "Idioma, privacidad, notificaciones, sincronización y preferencias personales están reunidos en Cuenta.", "action": "Abrir Cuenta" }
   },
+  "scriptureOrigins": {
+    "title": "Idioma original",
+    "source": "Ver el texto original",
+    "hbo": "Hebreo bíblico",
+    "grc": "Griego koiné",
+    "proverbs1522Sod": "Aquí significa consejo o deliberación. El proverbio contrapone hacer planes sin consultar a nadie con dejar que otros los examinen. Recomienda buscar consejo, sin garantizar el éxito.",
+    "philippians411Autarkes": "Aquí significa estar contento. La palabra también puede significar autosuficiente, pero Pablo aprendió a estar contento tanto en la escasez como en la abundancia. En el versículo 13 atribuye su fuerza a quien lo fortalece, no a sí mismo."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Sabiduría para mayordomía",

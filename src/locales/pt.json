@@ -814,6 +814,14 @@
     "library": { "title": "Sabedoria à qual vale voltar", "body": "Explore as Escrituras e a sabedoria prática e salve o que deseja levar consigo.", "action": "Visitar Biblioteca" },
     "account": { "title": "Você continua no controle", "body": "Idioma, privacidade, notificações, sincronização e preferências pessoais ficam reunidos em Conta.", "action": "Abrir Conta" }
   },
+  "scriptureOrigins": {
+    "title": "Idioma original",
+    "source": "Ver o texto original",
+    "hbo": "Hebraico bíblico",
+    "grc": "Grego koiné",
+    "proverbs1522Sod": "Aqui, significa conselho ou deliberação. O provérbio contrasta fazer planos sem consultar ninguém com submetê-los à avaliação de conselheiros. Recomenda buscar conselho, sem garantir o sucesso.",
+    "philippians411Autarkes": "Aqui, significa estar contente com o que se tem. A palavra também pode significar autossuficiente, mas Paulo aprendeu a estar contente tanto na necessidade quanto na abundância. No versículo 13, ele atribui sua força àquele que o fortalece, não a si mesmo."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Sabedoria para mordomia",

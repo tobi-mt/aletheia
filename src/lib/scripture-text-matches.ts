@@ -4,6 +4,29 @@ export function normalizeScriptureMatchText(text: string) {
   return text.replace(/[–—]/g, "-");
 }
 
+export function parseScriptureSelection(scripture: string) {
+  const normalized = normalizeScriptureMatchText(scripture).replace(/\s+/g, " ").trim();
+  const match = normalized.match(/^(.+?)\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?$/);
+  if (!match) {
+    return null;
+  }
+
+  const chapter = Number(match[2]);
+  const startVerse = match[3] ? Number(match[3]) : undefined;
+  const endVerse = match[4] ? Number(match[4]) : startVerse;
+  if (!Number.isFinite(chapter) || chapter < 1) {
+    return null;
+  }
+  if (startVerse !== undefined && (!Number.isFinite(startVerse) || startVerse < 1)) {
+    return null;
+  }
+  if (endVerse !== undefined && (!Number.isFinite(endVerse) || endVerse < 1)) {
+    return null;
+  }
+
+  return { book: match[1].trim(), chapter, startVerse, endVerse };
+}
+
 export function scriptureTextMatches(text: string, allowedScriptures: readonly string[], language: LanguageCode) {
   const referencesByLabel = new Map<string, string>();
   for (const allowed of allowedScriptures) {

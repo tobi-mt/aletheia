@@ -850,6 +850,14 @@
       "action": "Open Account"
     }
   },
+  "scriptureOrigins": {
+    "title": "Original language",
+    "source": "View original text",
+    "hbo": "Biblical Hebrew",
+    "grc": "Koine Greek",
+    "proverbs1522Sod": "Here it means counsel or deliberation. The proverb contrasts planning without consultation with letting advisers weigh a plan. It commends seeking counsel without guaranteeing success.",
+    "philippians411Autarkes": "Here it means content. The word can also mean self-sufficient, but Paul learned contentment in both need and plenty. In verse 13, he credits the one who gives him strength, not himself."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Wisdom for stewardship",

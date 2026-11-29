@@ -814,6 +814,14 @@
     "library": { "title": "Karunungang sulit balikan", "body": "Tuklasin ang Kasulatan at praktikal na karunungan, at i-save ang gusto mong dalhin.", "action": "Bisitahin ang Aklatan" },
     "account": { "title": "Ikaw pa rin ang may kontrol", "body": "Nasa Account ang wika, privacy, notifications, sync, at lahat ng personal mong kagustuhan.", "action": "Buksan ang Account" }
   },
+  "scriptureOrigins": {
+    "title": "Orihinal na wika",
+    "source": "Tingnan ang orihinal na teksto",
+    "hbo": "Hebreo ng Bibliya",
+    "grc": "Griyegong Koine",
+    "proverbs1522Sod": "Dito, ang ibig sabihin nito ay payo o pagsangguni. Inihahambing ng kawikaan ang pagpaplano nang walang pagsangguni sa pagpapasuri ng plano sa mga tagapayo. Hinihimok nitong humingi ng payo, ngunit hindi nito ginagarantiya ang tagumpay.",
+    "philippians411Autarkes": "Dito, ang ibig sabihin nito ay masiyahan sa kung ano ang mayroon. Maaari rin itong mangahulugang umasa sa sarili, ngunit natuto si Pablo na masiyahan sa panahon ng kakulangan at kasaganaan. Sa talata 13, kinikilala niyang ang kanyang lakas ay mula sa nagpapalakas sa kanya, hindi sa sarili niya."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Karunungan para sa pangangasiwa",

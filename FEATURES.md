@@ -225,6 +225,7 @@ The following Gratitude Lens features are planned for upcoming release and curre
 - Public-domain scripture text or concise summaries where appropriate
 - Selected-language scripture quick reads when a safe public-domain text is available
 - Context shown for scripture references
+- Dive Deep shows a sourced original-language note only when the selected verse or range contains a curated term. The note gives the original spelling, transliteration, and meaning in context. Initial coverage: Proverbs 15:22 (Biblical Hebrew) and Philippians 4:11 (Koine Greek). Selections without a note keep the existing Study Mode layout.
 - “Why this matters here” explanation
 - Related wisdom principle shown in the scripture modal
 - Integrity layer that avoids invented scripture references

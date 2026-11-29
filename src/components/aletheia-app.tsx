@@ -86,7 +86,8 @@ import {
 import { buildDecisionCardPreview, buildDecisionDraftPrefill, buildDecisionSummary, detectPatterns, parseDecisionSummary, scoreDecision } from "@/lib/decision-intelligence";
 import { buildAnswerContinuation, continuationLabel, type AnswerContinuation } from "@/lib/answer-continuation";
 import { composeCompanionCounsel, hasCapacityPressure, preferredCounselReferences, requiredBiblicalEvidenceCount } from "@/lib/companion-counsel";
-import { normalizeScriptureMatchText, scriptureTextMatches } from "@/lib/scripture-text-matches";
+import { getScriptureOriginNotes } from "@/lib/scripture-origins";
+import { parseScriptureSelection, scriptureTextMatches } from "@/lib/scripture-text-matches";
 import { scriptureCounselIndex } from "@/lib/scripture-counsel-index";
 import enTranslations from "@/locales/en.json";
 import { DEFAULT_TODAY_VISUAL_THEME, THEME_KEYS } from "@/lib/theme-keys";
@@ -24707,7 +24708,7 @@ function ScriptureModal({
       return;
     }
 
-    const parsed = parseScriptureSelection(scripture);
+    const parsed = parseScriptureSelection(canonicalScriptureReference(scripture));
     if (!parsed) {
       queueMicrotask(() => setPassageLoad({ status: "idle", verses: [] }));
       return;
@@ -28338,46 +28339,11 @@ function ScriptureChips({
   );
 }
 
-type ParsedScriptureSelection = {
-  book: string;
-  chapter: number;
-  startVerse?: number;
-  endVerse?: number;
-};
-
 type ScripturePassageLoad = {
   status: "idle" | "loading" | "ready" | "error";
   verses: Array<{ verse: string; text: string }>;
   fallbackTranslation?: string;
 };
-
-function parseScriptureSelection(scripture: string): ParsedScriptureSelection | null {
-  const normalized = normalizeScriptureMatchText(canonicalScriptureReference(scripture)).replace(/\s+/g, " ").trim();
-  const match = normalized.match(/^(.+?)\s+(\d+)(?::(\d+)(?:-(\d+))?)?$/);
-  if (!match) {
-    return null;
-  }
-
-  const chapter = Number(match[2]);
-  const startVerse = match[3] ? Number(match[3]) : undefined;
-  const endVerse = match[4] ? Number(match[4]) : startVerse;
-  if (!Number.isFinite(chapter) || chapter < 1) {
-    return null;
-  }
-  if (startVerse !== undefined && (!Number.isFinite(startVerse) || startVerse < 1)) {
-    return null;
-  }
-  if (endVerse !== undefined && (!Number.isFinite(endVerse) || endVerse < 1)) {
-    return null;
-  }
-
-  return {
-    book: match[1].trim(),
-    chapter,
-    startVerse,
-    endVerse,
-  };
-}
 
 function ScriptureLinkedText({
   theme,
@@ -28555,7 +28521,8 @@ function ScriptureStudyMode({
   const relatedScriptures = ts('labels.relatedScriptures');
   const wiseNextStep = ts('labels.aWiseNextStep');
   const wiseNextStepFallback = ts('labels.studyModeNextStepFallback');
-  const parsedSelection = parseScriptureSelection(scripture);
+  const parsedSelection = parseScriptureSelection(canonicalScriptureReference(scripture));
+  const originNotes = getScriptureOriginNotes(scripture);
   const parsedBook = parsedSelection?.book ?? "";
   const parsedChapter = parsedSelection?.chapter ?? 0;
 
@@ -28599,22 +28566,74 @@ function ScriptureStudyMode({
       transition={{ duration: 0.18, ease: "easeOut" }}
       className="space-y-6 sm:space-y-7"
     >
+      {remoteStudy.status === "loading" ? (
+        <section className="pt-1 first:pt-0" style={{ borderColor: theme.borderLight }}>
+          <p className="text-sm font-semibold" style={{ color: theme.textSecondary }}>
+            {ts('status.loading')}
+          </p>
+        </section>
+      ) : (
+        <section className="pt-1 first:pt-0" style={{ borderColor: theme.borderLight }}>
+          <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: theme.accentGold }}>
+            {whatItSays}
+          </p>
+          <p className="mt-3 text-[1.02rem] leading-8 sm:text-lg sm:leading-9" style={{ color: theme.textPrimary }}>
+            {remote ? remote.summary : studyGuide.meaning}
+          </p>
+          {remote?.fallbackTranslation ? (
+            <p className="mt-3 text-xs leading-5" style={{ color: theme.textSecondary }}>
+              {ts('labels.translationFallback')}
+            </p>
+          ) : null}
+          {!remote ? (
+            <p className="mt-3 text-sm leading-6 sm:mt-4 sm:leading-7" style={{ color: theme.textSecondary }}>
+              {studyGuide.context}
+            </p>
+          ) : null}
+        </section>
+      )}
+
+      {originNotes.length ? (
+        <section aria-labelledby="scripture-origin-notes-title" className="border-t pt-5 text-start" style={{ borderColor: theme.borderLight }}>
+          <h3 id="scripture-origin-notes-title" className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: accessibleAccentText(theme) }}>
+            {ts('scriptureOrigins.title')}
+          </h3>
+          <ul className="mt-3 space-y-4">
+            {originNotes.map((note) => (
+              <li key={note.id}>
+                <p className="text-xs font-semibold leading-5" style={{ color: theme.textSecondary }}>
+                  <bdi>{ts(`scriptureOrigins.${note.language}`)}</bdi>{" · "}
+                  <bdi>{localizedBibleBookName(note.book, preferences.language)} {note.chapter}:{note.verse}</bdi>
+                </p>
+                <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <bdi lang={note.language} className="text-lg font-semibold" style={{ color: theme.textPrimary }}>
+                    {note.term}
+                  </bdi>
+                  <bdi dir="ltr" className="text-sm" style={{ color: theme.textSecondary }}>
+                    {note.transliteration}
+                  </bdi>
+                </p>
+                <p dir="auto" className="mt-2 text-sm leading-6 sm:leading-7" style={{ color: theme.textPrimary }}>
+                  {ts(`scriptureOrigins.${note.id}`)}
+                </p>
+                <a
+                  href={note.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold underline underline-offset-2"
+                  style={{ color: accessibleAccentText(theme) }}
+                >
+                  {ts('scriptureOrigins.source')}
+                  <ExternalLink size={13} className="shrink-0" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {remote ? (
         <>
-          <section className="pt-1 first:pt-0" style={{ borderColor: theme.borderLight }}>
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: theme.accentGold }}>
-              {whatItSays}
-            </p>
-            <p className="mt-3 text-[1.02rem] leading-8 sm:text-lg sm:leading-9" style={{ color: theme.textPrimary }}>
-              {remote.summary}
-            </p>
-            {remote.fallbackTranslation ? (
-              <p className="mt-3 text-xs leading-5" style={{ color: theme.textSecondary }}>
-                {ts('labels.translationFallback')}
-              </p>
-            ) : null}
-          </section>
-
           {remote.themes.length ? (
             <section className="border-t pt-5" style={{ borderColor: theme.borderLight }}>
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: theme.accentGold }}>
@@ -28684,26 +28703,8 @@ function ScriptureStudyMode({
             </section>
           ) : null}
         </>
-      ) : remoteStudy.status === "loading" ? (
-        <section className="pt-1 first:pt-0" style={{ borderColor: theme.borderLight }}>
-          <p className="text-sm font-semibold" style={{ color: theme.textSecondary }}>
-            {ts('status.loading')}
-          </p>
-        </section>
-      ) : (
+      ) : remoteStudy.status !== "loading" ? (
         <>
-      <section className="pt-1 first:pt-0" style={{ borderColor: theme.borderLight }}>
-        <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: theme.accentGold }}>
-          {whatItSays}
-        </p>
-        <p className="mt-3 text-[1.02rem] leading-8 sm:text-lg sm:leading-9" style={{ color: theme.textPrimary }}>
-          {studyGuide.meaning}
-        </p>
-        <p className="mt-3 text-sm leading-6 sm:mt-4 sm:leading-7" style={{ color: theme.textSecondary }}>
-          {studyGuide.context}
-        </p>
-      </section>
-
       <section className="border-t pt-5" style={{ borderColor: theme.borderLight }}>
         <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em]" style={{ color: theme.accentGold }}>
           {whyItMatters}
@@ -28757,7 +28758,7 @@ function ScriptureStudyMode({
         </p>
       ) : null}
         </>
-      )}
+      ) : null}
     </motion.div>
   );
 }

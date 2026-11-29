@@ -814,6 +814,14 @@
     "library": { "title": "Amamihe kwesịrị ịlaghachikwuru", "body": "Chọpụta Akwụkwọ Nsọ na amamihe bara uru, wee chekwaa ihe ịchọrọ iburu.", "action": "Gaa n’Ọbá Akwụkwọ" },
     "account": { "title": "Ị ka nọ n’ịchịkwa", "body": "Asụsụ, nzuzo, ọkwa, mmekọrịta ngwaọrụ, na mmasị gị niile dị n’Akaụntụ.", "action": "Mepee Akaụntụ" }
   },
+  "scriptureOrigins": {
+    "title": "Asụsụ mbụ",
+    "source": "Lee ihe odide mbụ",
+    "hbo": "Hibru nke Akwụkwọ Nsọ",
+    "grc": "Grik Koine",
+    "proverbs1522Sod": "N'ebe a, okwu ahụ pụtara ndụmọdụ ma ọ bụ ịtụle ihe ọnụ. Ilu ahụ gosiri ọdịiche dị n'etiti ime atụmatụ n'enweghị ndụmọdụ na ikwe ka ndị ndụmọdụ tụlee atụmatụ ahụ. Ọ na-agba ume ka a chọọ ndụmọdụ, ma ọ naghị ekwe nkwa na atụmatụ ahụ ga-aga nke ọma.",
+    "philippians411Autarkes": "N'ebe a, ọ pụtara inwe afọ ojuju. Okwu ahụ pụkwara ịpụta izuru onwe onye, ma Pọl mụtara inwe afọ ojuju mgbe o nwere ụkọ nakwa mgbe o nwere ụba. N'amaokwu nke 13, o kwuru na ike ya sitere n'onye na-enye ya ike, ọ bụghị n'onwe ya."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Amamihe maka ịkpa mkpebi",

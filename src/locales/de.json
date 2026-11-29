@@ -814,6 +814,14 @@
     "library": { "title": "Weisheit, zu der du zurückkehren kannst", "body": "Entdecke Bibeltexte und praktische Weisheit und speichere, was dich begleiten soll.", "action": "Bibliothek öffnen" },
     "account": { "title": "Du behältst die Kontrolle", "body": "Sprache, Datenschutz, Benachrichtigungen, Synchronisierung und persönliche Einstellungen findest du im Konto.", "action": "Konto öffnen" }
   },
+  "scriptureOrigins": {
+    "title": "Sprache des Urtexts",
+    "source": "Urtext ansehen",
+    "hbo": "Biblisches Hebräisch",
+    "grc": "Koine-Griechisch",
+    "proverbs1522Sod": "Hier bedeutet das Wort Rat oder Beratung. Der Spruch stellt Pläne ohne Rücksprache solchen gegenüber, die andere mit abwägen. Er empfiehlt, Rat einzuholen, ohne Erfolg zu versprechen.",
+    "philippians411Autarkes": "Hier bedeutet das Wort zufrieden. Es kann auch heißen, sich selbst zu genügen. Paulus aber lernte, sowohl im Mangel als auch im Überfluss zufrieden zu sein. In Vers 13 führt er seine Kraft nicht auf sich selbst zurück, sondern auf den, der ihn stärkt."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Weisheit für Verwaltung",

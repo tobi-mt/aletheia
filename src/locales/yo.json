@@ -814,6 +814,14 @@
     "library": { "title": "Ọgbọ́n tó yẹ ká padà sí", "body": "Ṣàwárí Ìwé Mímọ́ àti ọgbọ́n ìgbésí ayé, kí o sì fi ohun tí o fẹ́ mú dání pamọ́.", "action": "Ṣàbẹ̀wò sí Ilé-ìkàwé" },
     "account": { "title": "Ìwọ ló ṣì ń darí", "body": "Èdè, àṣírí, ìfitónilétí, ìmúdọ́gba, àti gbogbo ìfẹ́ ti ara rẹ wà ní Àkọọ́lẹ̀.", "action": "Ṣí Àkọọ́lẹ̀" }
   },
+  "scriptureOrigins": {
+    "title": "Èdè ìpilẹ̀",
+    "source": "Wo ọ̀rọ̀ ní èdè ìpilẹ̀",
+    "hbo": "Hébérù Bíbélì",
+    "grc": "Gíríìkì Koine",
+    "proverbs1522Sod": "Níhìn-ín, ó túmọ̀ sí ìmọ̀ràn tàbí ìjíròrò. Òwe náà fi ìyàtọ̀ hàn láàárín ṣíṣe ètò láì wá ìmọ̀ràn àti jíjẹ́ kí àwọn olùdámọ̀ràn yẹ ètò náà wò. Ó gbà wá níyànjú láti wá ìmọ̀ràn, ṣùgbọ́n kò ṣèlérí àṣeyọrí.",
+    "philippians411Autarkes": "Níhìn-ín, ó túmọ̀ sí ìtẹ́lọ́rùn. Ọ̀rọ̀ náà tún lè túmọ̀ sí gbígbẹ́kẹ̀ lé ara ẹni, ṣùgbọ́n Pọ́ọ̀lù kọ́ láti ní ìtẹ́lọ́rùn ní àkókò àìní àti ní àkókò ọ̀pọ̀ yanturu. Ní ẹsẹ 13, ó sọ pé agbára rẹ̀ wá láti ọ̀dọ̀ ẹni tó ń fún un ní agbára, kì í ṣe láti ọ̀dọ̀ ara rẹ̀."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Ọgbọ́n fún ìṣàkóso",

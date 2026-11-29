@@ -814,6 +814,14 @@
     "library": { "title": "Une sagesse à laquelle revenir", "body": "Explorez les Écritures et la sagesse pratique, puis enregistrez ce que vous souhaitez garder.", "action": "Visiter la bibliothèque" },
     "account": { "title": "Vous gardez le contrôle", "body": "Langue, confidentialité, notifications, synchronisation et préférences personnelles sont réunies dans Compte.", "action": "Ouvrir Compte" }
   },
+  "scriptureOrigins": {
+    "title": "Langue originale",
+    "source": "Voir le texte original",
+    "hbo": "Hébreu biblique",
+    "grc": "Grec de la koinè",
+    "proverbs1522Sod": "Ici, ce mot désigne le conseil ou la délibération. Le proverbe oppose les projets conçus sans concertation à ceux que des conseillers examinent. Il recommande de prendre conseil sans pour autant garantir le succès.",
+    "philippians411Autarkes": "Ici, le mot signifie être content de ce que l'on a. Il peut aussi désigner l'autosuffisance, mais Paul a appris le contentement dans le manque comme dans l'abondance. Au verset 13, il attribue sa force à celui qui le fortifie, et non à lui-même."
+  },
   "labels": {
     "appName": "Aletheia",
     "appTagline": "Sagesse pour l'intendance",
