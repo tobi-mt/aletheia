@@ -5907,7 +5907,7 @@ export function AletheiaApp({
   const [manualContext, setManualContext] = useState<ManualContextProfile>(defaultManualContext);
   const [manualContextStatus, setManualContextStatus] = useState("");
   const [accountRequest, setAccountRequest] = useState<{ section: AccountSection; revision: number }>({ section: "overview", revision: 0 });
-  const [requestedLibrarySection, setRequestedLibrarySection] = useState<"saved" | "explore" | "formation" | "listen" | null>(null);
+  const [requestedLibrarySection, setRequestedLibrarySection] = useState<"saved" | "explore" | "bible" | "formation" | "listen" | null>(null);
   const [listenOpenRequest, setListenOpenRequest] = useState(0);
   const [pendingLibraryEntryFocusId, setPendingLibraryEntryFocusId] = useState<string | null>(null);
   const [clientStateRestored, setClientStateRestored] = useState(false);
@@ -9173,7 +9173,6 @@ export function AletheiaApp({
   const activeLanguage = languages[preferences.language];
   const copy = languageCopy[preferences.language] ?? languageCopy.en!;
   const ui = buildUiFromTranslations(translations);
-  const topBibleOptions = bibleTranslationOptionsForLanguage(preferences.language);
   const activeDecision = wisdomDecisions.find((item) => item.status !== "closed") ?? wisdomDecisions[0] ?? null;
   const todayPattern = timelineInsight.patterns[0] ?? activeMode.blindSpots[0];
   const todayCompanionCard = companionCardFromDaily({
@@ -9712,6 +9711,15 @@ function startFirstRunGuestFlow() {
     setQuery((current) => current || modeProfile.prompts[0]);
     scrollToSection("companion-ask");
     announceWorkflow(ts('notifications.questionReady'), ts('notifications.questionReadyBody'), "success");
+  }
+
+  function openBibleFromHeader() {
+    setRequestedLibrarySection("bible");
+    trackClientEvent("feature_destination_opened", {
+      surface: "header",
+      destination: "bible",
+    });
+    showView("library");
   }
 
   function openListenForScriptureFromHome() {
@@ -13818,25 +13826,16 @@ function startFirstRunGuestFlow() {
                 ))}
               </select>
             </label>
-            <label
+            <button
+              type="button"
               className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
               style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
-              title={`${ui.bibleSelect}: ${preferences.bibleTranslation}`}
-              suppressHydrationWarning
+              aria-label={ts('labels.openBible')}
+              title={ts('labels.openBible')}
+              onClick={openBibleFromHeader}
             >
               <BookOpen size={15} aria-hidden="true" />
-              <span className="sr-only">{ui.bibleSelect}</span>
-              <select
-                value={preferences.bibleTranslation}
-                aria-label={ui.bibleSelect}
-                onChange={(event) => updatePreferences({ bibleTranslation: event.target.value as BibleTranslation })}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                {topBibleOptions.map((code) => (
-                  <option key={code} value={code}>{languages[bibleTranslations[code].language].nativeName} · {bibleTranslations[code].label}</option>
-                ))}
-              </select>
-            </label>
+            </button>
           </div>
           <button
             className="app-brand-button flex min-w-0 flex-col items-center justify-center gap-0.5 text-center md:flex-row md:justify-start md:gap-2.5 md:text-left"
@@ -13895,31 +13894,16 @@ function startFirstRunGuestFlow() {
                 ))}
               </select>
             </label>
-            <label
+            <button
+              type="button"
               className="app-chrome-control premium-tap-card relative hidden h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full border transition md:grid"
               style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
-              title={`${ui.bibleSelect}: ${preferences.bibleTranslation}`}
-              suppressHydrationWarning
+              aria-label={ts('labels.openBible')}
+              title={ts('labels.openBible')}
+              onClick={openBibleFromHeader}
             >
               <BookOpen size={17} aria-hidden="true" />
-              <span className="sr-only">{ui.bibleSelect}</span>
-              <select
-                value={preferences.bibleTranslation}
-                aria-label={ui.bibleSelect}
-                onChange={(event) => updatePreferences({ bibleTranslation: event.target.value as BibleTranslation })}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                {topBibleOptions.map((code) => {
-                  const translation = bibleTranslations[code];
-                  const languageName = languages[translation.language].nativeName;
-                  return (
-                    <option key={code} value={code}>
-                      {languageName} · {translation.label}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
+            </button>
             <button
               className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
               style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
@@ -14289,6 +14273,7 @@ function startFirstRunGuestFlow() {
                       onReflectFromListen={reflectOnWisdomListen}
                       onAttachFromListen={attachWisdomListen}
                       onShareFromListen={shareWisdomListen}
+                      onBibleTranslationChange={(bibleTranslation) => { void updatePreferences({ bibleTranslation }, { silent: true }); }}
                       formationWorkspace={(
                         <FormationRailSection
                           theme={theme}
@@ -32580,6 +32565,7 @@ function LibraryPanel({
   onAttachFromListen,
   onShareFromListen,
   formationWorkspace,
+  onBibleTranslationChange,
   theme,
 }: {
   entries: WisdomEntry[];
@@ -32588,7 +32574,7 @@ function LibraryPanel({
   mode: Mode;
   preferences: UserPreferences;
   ts: (key: string, fallback?: string) => string;
-  requestedSection: "saved" | "explore" | "formation" | "listen" | null;
+  requestedSection: "saved" | "explore" | "bible" | "formation" | "listen" | null;
   listenOpenRequest: number;
   onListenOpenRequestHandled: () => void;
   onRequestedSectionHandled: () => void;
@@ -32622,6 +32608,7 @@ function LibraryPanel({
   onAttachFromListen: (result: WisdomListenResult, decisionId: string) => void;
   onShareFromListen: (result: WisdomListenResult, decisionId: string, contactId: string) => void;
   formationWorkspace: ReactNode;
+  onBibleTranslationChange: (translation: BibleTranslation) => void;
   theme: ThemeColors;
 }) {
   const runtime = runtimeCopyFor(preferences.language);
@@ -32653,6 +32640,8 @@ function LibraryPanel({
   useEffect(() => {
     if (!requestedSection) return;
     const handle = window.requestAnimationFrame(() => {
+      // A plain Bible request resumes the reader's last-read chapter instead of a previously pinned passage.
+      if (requestedSection === "bible") setSavedPassage(null);
       setLibrarySection(requestedSection);
       onRequestedSectionHandled();
     });
@@ -32771,7 +32760,7 @@ function LibraryPanel({
 
       {librarySection === "bible" ? (
         <section className="min-w-0">
-          <BibleReader key={savedPassage ? `${savedPassage.book}-${savedPassage.chapter}-${savedPassage.verse ?? 0}` : "bible-reader"} preferences={preferences} theme={theme} initialBook={savedPassage?.book} initialChapter={savedPassage?.chapter} initialVerse={savedPassage?.verse} onSaveStudyAction={onSaveStudyActionAsRule} savedScriptures={savedScriptures} scriptureHighlights={scriptureHighlights} scriptureNotes={scriptureNotes} onSaveScripture={onSaveScripture} onRemoveSavedScripture={onRemoveSavedScripture} onSetScriptureHighlight={onSetScriptureHighlight} onSaveScriptureNote={onSaveScriptureNote} onDeleteScriptureNote={onDeleteScriptureNote} onCopyScripture={onCopyScripture} onShareScripture={onShareScripture} onListen={onListenToScripture} onStopListening={onStopSpeakingFromListen} isListening={isListeningToScripture} />
+          <BibleReader key={savedPassage ? `${savedPassage.book}-${savedPassage.chapter}-${savedPassage.verse ?? 0}` : "bible-reader"} preferences={preferences} theme={theme} initialBook={savedPassage?.book} initialChapter={savedPassage?.chapter} initialVerse={savedPassage?.verse} onSaveStudyAction={onSaveStudyActionAsRule} savedScriptures={savedScriptures} scriptureHighlights={scriptureHighlights} scriptureNotes={scriptureNotes} onSaveScripture={onSaveScripture} onRemoveSavedScripture={onRemoveSavedScripture} onSetScriptureHighlight={onSetScriptureHighlight} onSaveScriptureNote={onSaveScriptureNote} onDeleteScriptureNote={onDeleteScriptureNote} onCopyScripture={onCopyScripture} onShareScripture={onShareScripture} onListen={onListenToScripture} onStopListening={onStopSpeakingFromListen} isListening={isListeningToScripture} onTranslationChange={onBibleTranslationChange} />
         </section>
       ) : null}
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ChevronDown, Search, Info, Sparkles, Plus, Bookmark, BookmarkCheck, Highlighter, Copy, Share2, Check, X, Volume2, Square, ALargeSmall, BookOpen, StickyNote, NotebookPen, Eraser, RotateCcw, Trash2 } from "lucide-react";
 import type { BibleTranslation, LanguageCode } from "@/lib/localization";
-import { bibleTranslations, localizedBibleBookName, localizedBookChapterReference, localizedScriptureReference } from "@/lib/localization";
+import { bibleTranslations, groupBibleTranslationsByLanguage, languages, localizedBibleBookName, localizedBookChapterReference, localizedScriptureReference } from "@/lib/localization";
 import { buildBibleStudyGuide, type BibleStudyData } from "@/lib/bible-study";
 import { groupVersesIntoParagraphs } from "@/lib/bible-paragraphs";
 import { accessibleAccentText, type ThemeColors } from "@/lib/themes";
@@ -211,20 +211,22 @@ type ReaderExperienceCopy = {
   saveShort: string;
   copyShort: string;
   shareShort: string;
+  changeTranslation: string;
+  nowReading: string;
 };
 
 const READER_COPY: Record<LanguageCode, ReaderExperienceCopy> = {
-  en: { books: "Books", chapters: "Chapters", continueReading: "Continue reading", goTo: "Go to", backToReading: "Back to reading", noBooksFound: "No books match your search.", readingSettings: "Reading settings", textSize: "Text size", smallerText: "Smaller text", largerText: "Larger text", font: "Font", fontModern: "Modern", fontClassic: "Classic", lineSpacing: "Line spacing", spacingCompact: "Compact", spacingComfortable: "Comfortable", spacingAiry: "Airy", layout: "Layout", layoutParagraphs: "Paragraphs", layoutVerses: "Verse by verse", verseNumbers: "Verse numbers", addNote: "Add note", editNote: "Edit note", notePlaceholder: "What stands out to you in this passage?", saveNote: "Save note", deleteNote: "Delete note", cancel: "Cancel", noteSaved: "Note saved", noteDeleted: "Note deleted", highlighted: "Highlighted", highlightRemoved: "Highlight removed", removeHighlight: "Remove highlight", colorGold: "Yellow", colorRose: "Pink", colorSky: "Blue", colorMint: "Green", clearSelection: "Clear selection", openNote: "Open note", savedVerse: "Saved verse", removedFromSaved: "Removed from saved", listen: "Listen", stopListening: "Stop listening", selectionHint: "Tap any verse to highlight it, save it, or add a note.", retry: "Try again", noteShort: "Note", saveShort: "Save", copyShort: "Copy", shareShort: "Share" },
-  es: { books: "Libros", chapters: "Capítulos", continueReading: "Seguir leyendo", goTo: "Ir a", backToReading: "Volver a la lectura", noBooksFound: "Ningún libro coincide con tu búsqueda.", readingSettings: "Ajustes de lectura", textSize: "Tamaño del texto", smallerText: "Texto más pequeño", largerText: "Texto más grande", font: "Fuente", fontModern: "Moderna", fontClassic: "Clásica", lineSpacing: "Interlineado", spacingCompact: "Compacto", spacingComfortable: "Cómodo", spacingAiry: "Amplio", layout: "Diseño", layoutParagraphs: "Párrafos", layoutVerses: "Versículo por versículo", verseNumbers: "Números de versículo", addNote: "Añadir nota", editNote: "Editar nota", notePlaceholder: "¿Qué te llama la atención en este pasaje?", saveNote: "Guardar nota", deleteNote: "Eliminar nota", cancel: "Cancelar", noteSaved: "Nota guardada", noteDeleted: "Nota eliminada", highlighted: "Resaltado", highlightRemoved: "Resaltado eliminado", removeHighlight: "Quitar resaltado", colorGold: "Amarillo", colorRose: "Rosa", colorSky: "Azul", colorMint: "Verde", clearSelection: "Quitar selección", openNote: "Abrir nota", savedVerse: "Versículo guardado", removedFromSaved: "Quitado de guardados", listen: "Escuchar", stopListening: "Dejar de escuchar", selectionHint: "Toca cualquier versículo para resaltarlo, guardarlo o añadir una nota.", retry: "Intentar de nuevo", noteShort: "Nota", saveShort: "Guardar", copyShort: "Copiar", shareShort: "Compartir" },
-  fr: { books: "Livres", chapters: "Chapitres", continueReading: "Reprendre la lecture", goTo: "Aller à", backToReading: "Retour à la lecture", noBooksFound: "Aucun livre ne correspond à ta recherche.", readingSettings: "Réglages de lecture", textSize: "Taille du texte", smallerText: "Texte plus petit", largerText: "Texte plus grand", font: "Police", fontModern: "Moderne", fontClassic: "Classique", lineSpacing: "Interligne", spacingCompact: "Serré", spacingComfortable: "Confortable", spacingAiry: "Aéré", layout: "Mise en page", layoutParagraphs: "Paragraphes", layoutVerses: "Verset par verset", verseNumbers: "Numéros de versets", addNote: "Ajouter une note", editNote: "Modifier la note", notePlaceholder: "Qu’est-ce qui te frappe dans ce passage ?", saveNote: "Enregistrer la note", deleteNote: "Supprimer la note", cancel: "Annuler", noteSaved: "Note enregistrée", noteDeleted: "Note supprimée", highlighted: "Surligné", highlightRemoved: "Surlignage retiré", removeHighlight: "Retirer le surlignage", colorGold: "Jaune", colorRose: "Rose", colorSky: "Bleu", colorMint: "Vert", clearSelection: "Effacer la sélection", openNote: "Ouvrir la note", savedVerse: "Verset enregistré", removedFromSaved: "Retiré des enregistrements", listen: "Écouter", stopListening: "Arrêter l’écoute", selectionHint: "Touche un verset pour le surligner, l’enregistrer ou ajouter une note.", retry: "Réessayer", noteShort: "Note", saveShort: "Enregistrer", copyShort: "Copier", shareShort: "Partager" },
-  pt: { books: "Livros", chapters: "Capítulos", continueReading: "Continuar lendo", goTo: "Ir para", backToReading: "Voltar à leitura", noBooksFound: "Nenhum livro corresponde à sua busca.", readingSettings: "Ajustes de leitura", textSize: "Tamanho do texto", smallerText: "Texto menor", largerText: "Texto maior", font: "Fonte", fontModern: "Moderna", fontClassic: "Clássica", lineSpacing: "Espaçamento", spacingCompact: "Compacto", spacingComfortable: "Confortável", spacingAiry: "Amplo", layout: "Layout", layoutParagraphs: "Parágrafos", layoutVerses: "Versículo por versículo", verseNumbers: "Números dos versículos", addNote: "Adicionar nota", editNote: "Editar nota", notePlaceholder: "O que chama sua atenção nesta passagem?", saveNote: "Salvar nota", deleteNote: "Excluir nota", cancel: "Cancelar", noteSaved: "Nota salva", noteDeleted: "Nota excluída", highlighted: "Destacado", highlightRemoved: "Destaque removido", removeHighlight: "Remover destaque", colorGold: "Amarelo", colorRose: "Rosa", colorSky: "Azul", colorMint: "Verde", clearSelection: "Limpar seleção", openNote: "Abrir nota", savedVerse: "Versículo salvo", removedFromSaved: "Removido dos salvos", listen: "Ouvir", stopListening: "Parar de ouvir", selectionHint: "Toque em qualquer versículo para destacá-lo, salvá-lo ou adicionar uma nota.", retry: "Tentar novamente", noteShort: "Nota", saveShort: "Salvar", copyShort: "Copiar", shareShort: "Compartilhar" },
-  de: { books: "Bücher", chapters: "Kapitel", continueReading: "Weiterlesen", goTo: "Gehe zu", backToReading: "Zurück zum Lesen", noBooksFound: "Kein Buch passt zu deiner Suche.", readingSettings: "Leseeinstellungen", textSize: "Textgröße", smallerText: "Kleinerer Text", largerText: "Größerer Text", font: "Schrift", fontModern: "Modern", fontClassic: "Klassisch", lineSpacing: "Zeilenabstand", spacingCompact: "Kompakt", spacingComfortable: "Angenehm", spacingAiry: "Luftig", layout: "Darstellung", layoutParagraphs: "Absätze", layoutVerses: "Vers für Vers", verseNumbers: "Versnummern", addNote: "Notiz hinzufügen", editNote: "Notiz bearbeiten", notePlaceholder: "Was spricht dich in diesem Abschnitt an?", saveNote: "Notiz speichern", deleteNote: "Notiz löschen", cancel: "Abbrechen", noteSaved: "Notiz gespeichert", noteDeleted: "Notiz gelöscht", highlighted: "Markiert", highlightRemoved: "Markierung entfernt", removeHighlight: "Markierung entfernen", colorGold: "Gelb", colorRose: "Rosa", colorSky: "Blau", colorMint: "Grün", clearSelection: "Auswahl aufheben", openNote: "Notiz öffnen", savedVerse: "Gespeicherter Vers", removedFromSaved: "Aus Gespeichert entfernt", listen: "Anhören", stopListening: "Anhören beenden", selectionHint: "Tippe auf einen Vers, um ihn zu markieren, zu speichern oder eine Notiz hinzuzufügen.", retry: "Erneut versuchen", noteShort: "Notiz", saveShort: "Speichern", copyShort: "Kopieren", shareShort: "Teilen" },
-  yo: { books: "Àwọn ìwé", chapters: "Àwọn orí", continueReading: "Tẹ̀síwájú kíkà", goTo: "Lọ sí", backToReading: "Padà sí kíkà", noBooksFound: "Kò sí ìwé tó bá ìwádìí rẹ mu.", readingSettings: "Ètò kíkà", textSize: "Ìtóbi ọ̀rọ̀", smallerText: "Ọ̀rọ̀ kékeré", largerText: "Ọ̀rọ̀ ńlá", font: "Irú lẹ́tà", fontModern: "Òde òní", fontClassic: "Àtijọ́", lineSpacing: "Àyè láàárín ìlà", spacingCompact: "Pẹ̀kípẹ̀kí", spacingComfortable: "Ìrọ̀rùn", spacingAiry: "Gbòòrò", layout: "Ìtò", layoutParagraphs: "Ìpínrọ̀", layoutVerses: "Ẹsẹ ní ẹsẹ", verseNumbers: "Nọ́ńbà ẹsẹ", addNote: "Fi àkọsílẹ̀ kún", editNote: "Ṣàtúnṣe àkọsílẹ̀", notePlaceholder: "Kí ló dúró ṣinṣin sí ọ nínú ìpín yìí?", saveNote: "Fi àkọsílẹ̀ pamọ́", deleteNote: "Pa àkọsílẹ̀ rẹ́", cancel: "Fagilé", noteSaved: "A ti fi àkọsílẹ̀ pamọ́", noteDeleted: "A ti pa àkọsílẹ̀ rẹ́", highlighted: "A ti ṣe àfihàn", highlightRemoved: "A ti yọ àfihàn kúrò", removeHighlight: "Yọ àfihàn kúrò", colorGold: "Òféèfé", colorRose: "Pínkì", colorSky: "Búlúù", colorMint: "Àwọ̀ ewé", clearSelection: "Yọ ìyàn kúrò", openNote: "Ṣí àkọsílẹ̀", savedVerse: "Ẹsẹ tí a fipamọ́", removedFromSaved: "A ti yọ ọ́ kúrò nínú àwọn tí a fipamọ́", listen: "Gbọ́", stopListening: "Dá gbígbọ́ dúró", selectionHint: "Fọwọ́ kan ẹsẹ èyíkéyìí láti ṣe àfihàn rẹ̀, fi pamọ́, tàbí fi àkọsílẹ̀ kún un.", retry: "Gbìyànjú lẹ́ẹ̀kan síi", noteShort: "Àkọsílẹ̀", saveShort: "Fipamọ́", copyShort: "Dà kọ", shareShort: "Pín" },
-  ig: { books: "Akwụkwọ", chapters: "Isi", continueReading: "Gaa n'ihu ịgụ", goTo: "Gaa na", backToReading: "Laghachi n'ịgụ", noBooksFound: "Ọ nweghị akwụkwọ dabara na nchọta gị.", readingSettings: "Ntọala ịgụ", textSize: "Nha mkpụrụedemede", smallerText: "Mkpụrụedemede pere mpe", largerText: "Mkpụrụedemede buru ibu", font: "Ụdị mkpụrụedemede", fontModern: "Nke ọgbara ọhụrụ", fontClassic: "Nke ochie", lineSpacing: "Oghere n'etiti ahịrị", spacingCompact: "Mkpakọ", spacingComfortable: "Ahụ iru ala", spacingAiry: "Sara mbara", layout: "Nhazi", layoutParagraphs: "Paragraf", layoutVerses: "Amaokwu n'amaokwu", verseNumbers: "Nọmba amaokwu", addNote: "Tinye ndetu", editNote: "Dezie ndetu", notePlaceholder: "Gịnị pụtara ìhè nye gị n'akụkụ a?", saveNote: "Chekwaa ndetu", deleteNote: "Hichapụ ndetu", cancel: "Kagbuo", noteSaved: "Echekwara ndetu", noteDeleted: "Ehichapụla ndetu", highlighted: "Emere ka ọ pụta ìhè", highlightRemoved: "Ewepụla agba", removeHighlight: "Wepụ agba", colorGold: "Odo", colorRose: "Pinki", colorSky: "Acha anụnụ", colorMint: "Akwụkwọ ndụ", clearSelection: "Kpochapụ nhọrọ", openNote: "Mepee ndetu", savedVerse: "Amaokwu echekwara", removedFromSaved: "Ewepụrụ ya na ndị echekwara", listen: "Gee ntị", stopListening: "Kwụsị ige ntị", selectionHint: "Pịa amaokwu ọ bụla ka i mee ka ọ pụta ìhè, chekwaa ya, ma ọ bụ tinye ndetu.", retry: "Nwaa ọzọ", noteShort: "Ndetu", saveShort: "Chekwaa", copyShort: "Detuo", shareShort: "Kekọrịta" },
-  ha: { books: "Littattafai", chapters: "Surori", continueReading: "Ci gaba da karatu", goTo: "Je zuwa", backToReading: "Koma karatu", noBooksFound: "Babu littafin da ya dace da bincikenka.", readingSettings: "Saitunan karatu", textSize: "Girman rubutu", smallerText: "Ƙaramin rubutu", largerText: "Babban rubutu", font: "Nau'in rubutu", fontModern: "Na zamani", fontClassic: "Na gargajiya", lineSpacing: "Tazarar layi", spacingCompact: "Matse", spacingComfortable: "Mai daɗi", spacingAiry: "Faɗi", layout: "Tsari", layoutParagraphs: "Sakin layi", layoutVerses: "Aya bayan aya", verseNumbers: "Lambobin ayoyi", addNote: "Ƙara bayani", editNote: "Gyara bayani", notePlaceholder: "Me ya fi ɗaukar hankalinka a wannan nassi?", saveNote: "Ajiye bayani", deleteNote: "Share bayani", cancel: "Soke", noteSaved: "An ajiye bayani", noteDeleted: "An share bayani", highlighted: "An haskaka", highlightRemoved: "An cire haskakawa", removeHighlight: "Cire haskakawa", colorGold: "Rawaya", colorRose: "Ruwan hoda", colorSky: "Shuɗi", colorMint: "Kore", clearSelection: "Share zaɓi", openNote: "Buɗe bayani", savedVerse: "Ayar da aka ajiye", removedFromSaved: "An cire daga abubuwan da aka ajiye", listen: "Saurara", stopListening: "Daina sauraro", selectionHint: "Taɓa kowace aya don haskaka ta, ajiye ta, ko ƙara bayani.", retry: "Sake gwadawa", noteShort: "Bayani", saveShort: "Ajiye", copyShort: "Kwafi", shareShort: "Raba" },
-  tl: { books: "Mga Aklat", chapters: "Mga Kabanata", continueReading: "Ituloy ang pagbasa", goTo: "Pumunta sa", backToReading: "Bumalik sa pagbasa", noBooksFound: "Walang aklat na tugma sa iyong hinanap.", readingSettings: "Mga setting sa pagbasa", textSize: "Laki ng teksto", smallerText: "Mas maliit na teksto", largerText: "Mas malaking teksto", font: "Font", fontModern: "Moderno", fontClassic: "Klasiko", lineSpacing: "Pagitan ng linya", spacingCompact: "Siksik", spacingComfortable: "Komportable", spacingAiry: "Maluwag", layout: "Ayos", layoutParagraphs: "Mga parapo", layoutVerses: "Bawat talata", verseNumbers: "Numero ng talata", addNote: "Magdagdag ng tala", editNote: "I-edit ang tala", notePlaceholder: "Ano ang tumatak sa iyo sa bahaging ito?", saveNote: "I-save ang tala", deleteNote: "Burahin ang tala", cancel: "Kanselahin", noteSaved: "Na-save ang tala", noteDeleted: "Nabura ang tala", highlighted: "Na-highlight", highlightRemoved: "Inalis ang highlight", removeHighlight: "Alisin ang highlight", colorGold: "Dilaw", colorRose: "Rosas", colorSky: "Asul", colorMint: "Berde", clearSelection: "Alisin ang pagpili", openNote: "Buksan ang tala", savedVerse: "Na-save na talata", removedFromSaved: "Inalis sa mga na-save", listen: "Makinig", stopListening: "Itigil ang pakikinig", selectionHint: "I-tap ang anumang talata para i-highlight, i-save, o lagyan ng tala.", retry: "Subukang muli", noteShort: "Tala", saveShort: "I-save", copyShort: "Kopyahin", shareShort: "Ibahagi" },
-  ar: { books: "الأسفار", chapters: "الإصحاحات", continueReading: "متابعة القراءة", goTo: "انتقل إلى", backToReading: "العودة إلى القراءة", noBooksFound: "لا توجد أسفار تطابق بحثك.", readingSettings: "إعدادات القراءة", textSize: "حجم النص", smallerText: "نص أصغر", largerText: "نص أكبر", font: "الخط", fontModern: "حديث", fontClassic: "كلاسيكي", lineSpacing: "تباعد الأسطر", spacingCompact: "مضغوط", spacingComfortable: "مريح", spacingAiry: "واسع", layout: "التخطيط", layoutParagraphs: "فقرات", layoutVerses: "آية آية", verseNumbers: "أرقام الآيات", addNote: "إضافة ملاحظة", editNote: "تعديل الملاحظة", notePlaceholder: "ما الذي يلفت انتباهك في هذا المقطع؟", saveNote: "حفظ الملاحظة", deleteNote: "حذف الملاحظة", cancel: "إلغاء", noteSaved: "تم حفظ الملاحظة", noteDeleted: "تم حذف الملاحظة", highlighted: "تم التمييز", highlightRemoved: "تمت إزالة التمييز", removeHighlight: "إزالة التمييز", colorGold: "أصفر", colorRose: "وردي", colorSky: "أزرق", colorMint: "أخضر", clearSelection: "إلغاء التحديد", openNote: "فتح الملاحظة", savedVerse: "آية محفوظة", removedFromSaved: "تمت الإزالة من المحفوظات", listen: "استماع", stopListening: "إيقاف الاستماع", selectionHint: "انقر على أي آية لتمييزها أو حفظها أو إضافة ملاحظة.", retry: "إعادة المحاولة", noteShort: "ملاحظة", saveShort: "حفظ", copyShort: "نسخ", shareShort: "مشاركة" },
-  hi: { books: "पुस्तकें", chapters: "अध्याय", continueReading: "पढ़ना जारी रखें", goTo: "यहाँ जाएँ", backToReading: "पढ़ने पर लौटें", noBooksFound: "आपकी खोज से कोई पुस्तक मेल नहीं खाती।", readingSettings: "पढ़ने की सेटिंग", textSize: "पाठ का आकार", smallerText: "छोटा पाठ", largerText: "बड़ा पाठ", font: "फ़ॉन्ट", fontModern: "आधुनिक", fontClassic: "पारंपरिक", lineSpacing: "पंक्तियों के बीच दूरी", spacingCompact: "सघन", spacingComfortable: "आरामदायक", spacingAiry: "खुला", layout: "लेआउट", layoutParagraphs: "अनुच्छेद", layoutVerses: "पद दर पद", verseNumbers: "पद संख्या", addNote: "नोट जोड़ें", editNote: "नोट संपादित करें", notePlaceholder: "इस अंश में आपको क्या खास लगता है?", saveNote: "नोट सहेजें", deleteNote: "नोट हटाएँ", cancel: "रद्द करें", noteSaved: "नोट सहेजा गया", noteDeleted: "नोट हटाया गया", highlighted: "हाइलाइट किया गया", highlightRemoved: "हाइलाइट हटाया गया", removeHighlight: "हाइलाइट हटाएँ", colorGold: "पीला", colorRose: "गुलाबी", colorSky: "नीला", colorMint: "हरा", clearSelection: "चयन हटाएँ", openNote: "नोट खोलें", savedVerse: "सहेजा गया पद", removedFromSaved: "सहेजे गए से हटाया गया", listen: "सुनें", stopListening: "सुनना बंद करें", selectionHint: "किसी भी पद को हाइलाइट करने, सहेजने या नोट जोड़ने के लिए उस पर टैप करें।", retry: "फिर से प्रयास करें", noteShort: "नोट", saveShort: "सहेजें", copyShort: "कॉपी", shareShort: "साझा करें" },
+  en: { books: "Books", chapters: "Chapters", continueReading: "Continue reading", goTo: "Go to", backToReading: "Back to reading", noBooksFound: "No books match your search.", readingSettings: "Reading settings", textSize: "Text size", smallerText: "Smaller text", largerText: "Larger text", font: "Font", fontModern: "Modern", fontClassic: "Classic", lineSpacing: "Line spacing", spacingCompact: "Compact", spacingComfortable: "Comfortable", spacingAiry: "Airy", layout: "Layout", layoutParagraphs: "Paragraphs", layoutVerses: "Verse by verse", verseNumbers: "Verse numbers", addNote: "Add note", editNote: "Edit note", notePlaceholder: "What stands out to you in this passage?", saveNote: "Save note", deleteNote: "Delete note", cancel: "Cancel", noteSaved: "Note saved", noteDeleted: "Note deleted", highlighted: "Highlighted", highlightRemoved: "Highlight removed", removeHighlight: "Remove highlight", colorGold: "Yellow", colorRose: "Pink", colorSky: "Blue", colorMint: "Green", clearSelection: "Clear selection", openNote: "Open note", savedVerse: "Saved verse", removedFromSaved: "Removed from saved", listen: "Listen", stopListening: "Stop listening", selectionHint: "Tap any verse to highlight it, save it, or add a note.", retry: "Try again", noteShort: "Note", saveShort: "Save", copyShort: "Copy", shareShort: "Share", changeTranslation: "Change translation", nowReading: "Now reading" },
+  es: { books: "Libros", chapters: "Capítulos", continueReading: "Seguir leyendo", goTo: "Ir a", backToReading: "Volver a la lectura", noBooksFound: "Ningún libro coincide con tu búsqueda.", readingSettings: "Ajustes de lectura", textSize: "Tamaño del texto", smallerText: "Texto más pequeño", largerText: "Texto más grande", font: "Fuente", fontModern: "Moderna", fontClassic: "Clásica", lineSpacing: "Interlineado", spacingCompact: "Compacto", spacingComfortable: "Cómodo", spacingAiry: "Amplio", layout: "Diseño", layoutParagraphs: "Párrafos", layoutVerses: "Versículo por versículo", verseNumbers: "Números de versículo", addNote: "Añadir nota", editNote: "Editar nota", notePlaceholder: "¿Qué te llama la atención en este pasaje?", saveNote: "Guardar nota", deleteNote: "Eliminar nota", cancel: "Cancelar", noteSaved: "Nota guardada", noteDeleted: "Nota eliminada", highlighted: "Resaltado", highlightRemoved: "Resaltado eliminado", removeHighlight: "Quitar resaltado", colorGold: "Amarillo", colorRose: "Rosa", colorSky: "Azul", colorMint: "Verde", clearSelection: "Quitar selección", openNote: "Abrir nota", savedVerse: "Versículo guardado", removedFromSaved: "Quitado de guardados", listen: "Escuchar", stopListening: "Dejar de escuchar", selectionHint: "Toca cualquier versículo para resaltarlo, guardarlo o añadir una nota.", retry: "Intentar de nuevo", noteShort: "Nota", saveShort: "Guardar", copyShort: "Copiar", shareShort: "Compartir", changeTranslation: "Cambiar traducción", nowReading: "Leyendo ahora" },
+  fr: { books: "Livres", chapters: "Chapitres", continueReading: "Reprendre la lecture", goTo: "Aller à", backToReading: "Retour à la lecture", noBooksFound: "Aucun livre ne correspond à ta recherche.", readingSettings: "Réglages de lecture", textSize: "Taille du texte", smallerText: "Texte plus petit", largerText: "Texte plus grand", font: "Police", fontModern: "Moderne", fontClassic: "Classique", lineSpacing: "Interligne", spacingCompact: "Serré", spacingComfortable: "Confortable", spacingAiry: "Aéré", layout: "Mise en page", layoutParagraphs: "Paragraphes", layoutVerses: "Verset par verset", verseNumbers: "Numéros de versets", addNote: "Ajouter une note", editNote: "Modifier la note", notePlaceholder: "Qu’est-ce qui te frappe dans ce passage ?", saveNote: "Enregistrer la note", deleteNote: "Supprimer la note", cancel: "Annuler", noteSaved: "Note enregistrée", noteDeleted: "Note supprimée", highlighted: "Surligné", highlightRemoved: "Surlignage retiré", removeHighlight: "Retirer le surlignage", colorGold: "Jaune", colorRose: "Rose", colorSky: "Bleu", colorMint: "Vert", clearSelection: "Effacer la sélection", openNote: "Ouvrir la note", savedVerse: "Verset enregistré", removedFromSaved: "Retiré des enregistrements", listen: "Écouter", stopListening: "Arrêter l’écoute", selectionHint: "Touche un verset pour le surligner, l’enregistrer ou ajouter une note.", retry: "Réessayer", noteShort: "Note", saveShort: "Enregistrer", copyShort: "Copier", shareShort: "Partager", changeTranslation: "Changer de traduction", nowReading: "Lecture en cours" },
+  pt: { books: "Livros", chapters: "Capítulos", continueReading: "Continuar lendo", goTo: "Ir para", backToReading: "Voltar à leitura", noBooksFound: "Nenhum livro corresponde à sua busca.", readingSettings: "Ajustes de leitura", textSize: "Tamanho do texto", smallerText: "Texto menor", largerText: "Texto maior", font: "Fonte", fontModern: "Moderna", fontClassic: "Clássica", lineSpacing: "Espaçamento", spacingCompact: "Compacto", spacingComfortable: "Confortável", spacingAiry: "Amplo", layout: "Layout", layoutParagraphs: "Parágrafos", layoutVerses: "Versículo por versículo", verseNumbers: "Números dos versículos", addNote: "Adicionar nota", editNote: "Editar nota", notePlaceholder: "O que chama sua atenção nesta passagem?", saveNote: "Salvar nota", deleteNote: "Excluir nota", cancel: "Cancelar", noteSaved: "Nota salva", noteDeleted: "Nota excluída", highlighted: "Destacado", highlightRemoved: "Destaque removido", removeHighlight: "Remover destaque", colorGold: "Amarelo", colorRose: "Rosa", colorSky: "Azul", colorMint: "Verde", clearSelection: "Limpar seleção", openNote: "Abrir nota", savedVerse: "Versículo salvo", removedFromSaved: "Removido dos salvos", listen: "Ouvir", stopListening: "Parar de ouvir", selectionHint: "Toque em qualquer versículo para destacá-lo, salvá-lo ou adicionar uma nota.", retry: "Tentar novamente", noteShort: "Nota", saveShort: "Salvar", copyShort: "Copiar", shareShort: "Compartilhar", changeTranslation: "Mudar tradução", nowReading: "Lendo agora" },
+  de: { books: "Bücher", chapters: "Kapitel", continueReading: "Weiterlesen", goTo: "Gehe zu", backToReading: "Zurück zum Lesen", noBooksFound: "Kein Buch passt zu deiner Suche.", readingSettings: "Leseeinstellungen", textSize: "Textgröße", smallerText: "Kleinerer Text", largerText: "Größerer Text", font: "Schrift", fontModern: "Modern", fontClassic: "Klassisch", lineSpacing: "Zeilenabstand", spacingCompact: "Kompakt", spacingComfortable: "Angenehm", spacingAiry: "Luftig", layout: "Darstellung", layoutParagraphs: "Absätze", layoutVerses: "Vers für Vers", verseNumbers: "Versnummern", addNote: "Notiz hinzufügen", editNote: "Notiz bearbeiten", notePlaceholder: "Was spricht dich in diesem Abschnitt an?", saveNote: "Notiz speichern", deleteNote: "Notiz löschen", cancel: "Abbrechen", noteSaved: "Notiz gespeichert", noteDeleted: "Notiz gelöscht", highlighted: "Markiert", highlightRemoved: "Markierung entfernt", removeHighlight: "Markierung entfernen", colorGold: "Gelb", colorRose: "Rosa", colorSky: "Blau", colorMint: "Grün", clearSelection: "Auswahl aufheben", openNote: "Notiz öffnen", savedVerse: "Gespeicherter Vers", removedFromSaved: "Aus Gespeichert entfernt", listen: "Anhören", stopListening: "Anhören beenden", selectionHint: "Tippe auf einen Vers, um ihn zu markieren, zu speichern oder eine Notiz hinzuzufügen.", retry: "Erneut versuchen", noteShort: "Notiz", saveShort: "Speichern", copyShort: "Kopieren", shareShort: "Teilen", changeTranslation: "Übersetzung wechseln", nowReading: "Du liest jetzt" },
+  yo: { books: "Àwọn ìwé", chapters: "Àwọn orí", continueReading: "Tẹ̀síwájú kíkà", goTo: "Lọ sí", backToReading: "Padà sí kíkà", noBooksFound: "Kò sí ìwé tó bá ìwádìí rẹ mu.", readingSettings: "Ètò kíkà", textSize: "Ìtóbi ọ̀rọ̀", smallerText: "Ọ̀rọ̀ kékeré", largerText: "Ọ̀rọ̀ ńlá", font: "Irú lẹ́tà", fontModern: "Òde òní", fontClassic: "Àtijọ́", lineSpacing: "Àyè láàárín ìlà", spacingCompact: "Pẹ̀kípẹ̀kí", spacingComfortable: "Ìrọ̀rùn", spacingAiry: "Gbòòrò", layout: "Ìtò", layoutParagraphs: "Ìpínrọ̀", layoutVerses: "Ẹsẹ ní ẹsẹ", verseNumbers: "Nọ́ńbà ẹsẹ", addNote: "Fi àkọsílẹ̀ kún", editNote: "Ṣàtúnṣe àkọsílẹ̀", notePlaceholder: "Kí ló dúró ṣinṣin sí ọ nínú ìpín yìí?", saveNote: "Fi àkọsílẹ̀ pamọ́", deleteNote: "Pa àkọsílẹ̀ rẹ́", cancel: "Fagilé", noteSaved: "A ti fi àkọsílẹ̀ pamọ́", noteDeleted: "A ti pa àkọsílẹ̀ rẹ́", highlighted: "A ti ṣe àfihàn", highlightRemoved: "A ti yọ àfihàn kúrò", removeHighlight: "Yọ àfihàn kúrò", colorGold: "Òféèfé", colorRose: "Pínkì", colorSky: "Búlúù", colorMint: "Àwọ̀ ewé", clearSelection: "Yọ ìyàn kúrò", openNote: "Ṣí àkọsílẹ̀", savedVerse: "Ẹsẹ tí a fipamọ́", removedFromSaved: "A ti yọ ọ́ kúrò nínú àwọn tí a fipamọ́", listen: "Gbọ́", stopListening: "Dá gbígbọ́ dúró", selectionHint: "Fọwọ́ kan ẹsẹ èyíkéyìí láti ṣe àfihàn rẹ̀, fi pamọ́, tàbí fi àkọsílẹ̀ kún un.", retry: "Gbìyànjú lẹ́ẹ̀kan síi", noteShort: "Àkọsílẹ̀", saveShort: "Fipamọ́", copyShort: "Dà kọ", shareShort: "Pín", changeTranslation: "Yí ìtumọ̀ padà", nowReading: "Ò ń kà báyìí" },
+  ig: { books: "Akwụkwọ", chapters: "Isi", continueReading: "Gaa n'ihu ịgụ", goTo: "Gaa na", backToReading: "Laghachi n'ịgụ", noBooksFound: "Ọ nweghị akwụkwọ dabara na nchọta gị.", readingSettings: "Ntọala ịgụ", textSize: "Nha mkpụrụedemede", smallerText: "Mkpụrụedemede pere mpe", largerText: "Mkpụrụedemede buru ibu", font: "Ụdị mkpụrụedemede", fontModern: "Nke ọgbara ọhụrụ", fontClassic: "Nke ochie", lineSpacing: "Oghere n'etiti ahịrị", spacingCompact: "Mkpakọ", spacingComfortable: "Ahụ iru ala", spacingAiry: "Sara mbara", layout: "Nhazi", layoutParagraphs: "Paragraf", layoutVerses: "Amaokwu n'amaokwu", verseNumbers: "Nọmba amaokwu", addNote: "Tinye ndetu", editNote: "Dezie ndetu", notePlaceholder: "Gịnị pụtara ìhè nye gị n'akụkụ a?", saveNote: "Chekwaa ndetu", deleteNote: "Hichapụ ndetu", cancel: "Kagbuo", noteSaved: "Echekwara ndetu", noteDeleted: "Ehichapụla ndetu", highlighted: "Emere ka ọ pụta ìhè", highlightRemoved: "Ewepụla agba", removeHighlight: "Wepụ agba", colorGold: "Odo", colorRose: "Pinki", colorSky: "Acha anụnụ", colorMint: "Akwụkwọ ndụ", clearSelection: "Kpochapụ nhọrọ", openNote: "Mepee ndetu", savedVerse: "Amaokwu echekwara", removedFromSaved: "Ewepụrụ ya na ndị echekwara", listen: "Gee ntị", stopListening: "Kwụsị ige ntị", selectionHint: "Pịa amaokwu ọ bụla ka i mee ka ọ pụta ìhè, chekwaa ya, ma ọ bụ tinye ndetu.", retry: "Nwaa ọzọ", noteShort: "Ndetu", saveShort: "Chekwaa", copyShort: "Detuo", shareShort: "Kekọrịta", changeTranslation: "Gbanwee ntụgharị", nowReading: "Ị na-agụ ugbu a" },
+  ha: { books: "Littattafai", chapters: "Surori", continueReading: "Ci gaba da karatu", goTo: "Je zuwa", backToReading: "Koma karatu", noBooksFound: "Babu littafin da ya dace da bincikenka.", readingSettings: "Saitunan karatu", textSize: "Girman rubutu", smallerText: "Ƙaramin rubutu", largerText: "Babban rubutu", font: "Nau'in rubutu", fontModern: "Na zamani", fontClassic: "Na gargajiya", lineSpacing: "Tazarar layi", spacingCompact: "Matse", spacingComfortable: "Mai daɗi", spacingAiry: "Faɗi", layout: "Tsari", layoutParagraphs: "Sakin layi", layoutVerses: "Aya bayan aya", verseNumbers: "Lambobin ayoyi", addNote: "Ƙara bayani", editNote: "Gyara bayani", notePlaceholder: "Me ya fi ɗaukar hankalinka a wannan nassi?", saveNote: "Ajiye bayani", deleteNote: "Share bayani", cancel: "Soke", noteSaved: "An ajiye bayani", noteDeleted: "An share bayani", highlighted: "An haskaka", highlightRemoved: "An cire haskakawa", removeHighlight: "Cire haskakawa", colorGold: "Rawaya", colorRose: "Ruwan hoda", colorSky: "Shuɗi", colorMint: "Kore", clearSelection: "Share zaɓi", openNote: "Buɗe bayani", savedVerse: "Ayar da aka ajiye", removedFromSaved: "An cire daga abubuwan da aka ajiye", listen: "Saurara", stopListening: "Daina sauraro", selectionHint: "Taɓa kowace aya don haskaka ta, ajiye ta, ko ƙara bayani.", retry: "Sake gwadawa", noteShort: "Bayani", saveShort: "Ajiye", copyShort: "Kwafi", shareShort: "Raba", changeTranslation: "Canza fassara", nowReading: "Yanzu kana karanta" },
+  tl: { books: "Mga Aklat", chapters: "Mga Kabanata", continueReading: "Ituloy ang pagbasa", goTo: "Pumunta sa", backToReading: "Bumalik sa pagbasa", noBooksFound: "Walang aklat na tugma sa iyong hinanap.", readingSettings: "Mga setting sa pagbasa", textSize: "Laki ng teksto", smallerText: "Mas maliit na teksto", largerText: "Mas malaking teksto", font: "Font", fontModern: "Moderno", fontClassic: "Klasiko", lineSpacing: "Pagitan ng linya", spacingCompact: "Siksik", spacingComfortable: "Komportable", spacingAiry: "Maluwag", layout: "Ayos", layoutParagraphs: "Mga parapo", layoutVerses: "Bawat talata", verseNumbers: "Numero ng talata", addNote: "Magdagdag ng tala", editNote: "I-edit ang tala", notePlaceholder: "Ano ang tumatak sa iyo sa bahaging ito?", saveNote: "I-save ang tala", deleteNote: "Burahin ang tala", cancel: "Kanselahin", noteSaved: "Na-save ang tala", noteDeleted: "Nabura ang tala", highlighted: "Na-highlight", highlightRemoved: "Inalis ang highlight", removeHighlight: "Alisin ang highlight", colorGold: "Dilaw", colorRose: "Rosas", colorSky: "Asul", colorMint: "Berde", clearSelection: "Alisin ang pagpili", openNote: "Buksan ang tala", savedVerse: "Na-save na talata", removedFromSaved: "Inalis sa mga na-save", listen: "Makinig", stopListening: "Itigil ang pakikinig", selectionHint: "I-tap ang anumang talata para i-highlight, i-save, o lagyan ng tala.", retry: "Subukang muli", noteShort: "Tala", saveShort: "I-save", copyShort: "Kopyahin", shareShort: "Ibahagi", changeTranslation: "Palitan ang salin", nowReading: "Binabasa ngayon" },
+  ar: { books: "الأسفار", chapters: "الإصحاحات", continueReading: "متابعة القراءة", goTo: "انتقل إلى", backToReading: "العودة إلى القراءة", noBooksFound: "لا توجد أسفار تطابق بحثك.", readingSettings: "إعدادات القراءة", textSize: "حجم النص", smallerText: "نص أصغر", largerText: "نص أكبر", font: "الخط", fontModern: "حديث", fontClassic: "كلاسيكي", lineSpacing: "تباعد الأسطر", spacingCompact: "مضغوط", spacingComfortable: "مريح", spacingAiry: "واسع", layout: "التخطيط", layoutParagraphs: "فقرات", layoutVerses: "آية آية", verseNumbers: "أرقام الآيات", addNote: "إضافة ملاحظة", editNote: "تعديل الملاحظة", notePlaceholder: "ما الذي يلفت انتباهك في هذا المقطع؟", saveNote: "حفظ الملاحظة", deleteNote: "حذف الملاحظة", cancel: "إلغاء", noteSaved: "تم حفظ الملاحظة", noteDeleted: "تم حذف الملاحظة", highlighted: "تم التمييز", highlightRemoved: "تمت إزالة التمييز", removeHighlight: "إزالة التمييز", colorGold: "أصفر", colorRose: "وردي", colorSky: "أزرق", colorMint: "أخضر", clearSelection: "إلغاء التحديد", openNote: "فتح الملاحظة", savedVerse: "آية محفوظة", removedFromSaved: "تمت الإزالة من المحفوظات", listen: "استماع", stopListening: "إيقاف الاستماع", selectionHint: "انقر على أي آية لتمييزها أو حفظها أو إضافة ملاحظة.", retry: "إعادة المحاولة", noteShort: "ملاحظة", saveShort: "حفظ", copyShort: "نسخ", shareShort: "مشاركة", changeTranslation: "تغيير الترجمة", nowReading: "تقرأ الآن" },
+  hi: { books: "पुस्तकें", chapters: "अध्याय", continueReading: "पढ़ना जारी रखें", goTo: "यहाँ जाएँ", backToReading: "पढ़ने पर लौटें", noBooksFound: "आपकी खोज से कोई पुस्तक मेल नहीं खाती।", readingSettings: "पढ़ने की सेटिंग", textSize: "पाठ का आकार", smallerText: "छोटा पाठ", largerText: "बड़ा पाठ", font: "फ़ॉन्ट", fontModern: "आधुनिक", fontClassic: "पारंपरिक", lineSpacing: "पंक्तियों के बीच दूरी", spacingCompact: "सघन", spacingComfortable: "आरामदायक", spacingAiry: "खुला", layout: "लेआउट", layoutParagraphs: "अनुच्छेद", layoutVerses: "पद दर पद", verseNumbers: "पद संख्या", addNote: "नोट जोड़ें", editNote: "नोट संपादित करें", notePlaceholder: "इस अंश में आपको क्या खास लगता है?", saveNote: "नोट सहेजें", deleteNote: "नोट हटाएँ", cancel: "रद्द करें", noteSaved: "नोट सहेजा गया", noteDeleted: "नोट हटाया गया", highlighted: "हाइलाइट किया गया", highlightRemoved: "हाइलाइट हटाया गया", removeHighlight: "हाइलाइट हटाएँ", colorGold: "पीला", colorRose: "गुलाबी", colorSky: "नीला", colorMint: "हरा", clearSelection: "चयन हटाएँ", openNote: "नोट खोलें", savedVerse: "सहेजा गया पद", removedFromSaved: "सहेजे गए से हटाया गया", listen: "सुनें", stopListening: "सुनना बंद करें", selectionHint: "किसी भी पद को हाइलाइट करने, सहेजने या नोट जोड़ने के लिए उस पर टैप करें।", retry: "फिर से प्रयास करें", noteShort: "नोट", saveShort: "सहेजें", copyShort: "कॉपी", shareShort: "साझा करें", changeTranslation: "अनुवाद बदलें", nowReading: "अब पढ़ रहे हैं" },
 };
 
 // ──────────────────────────────────────────────
@@ -362,6 +364,7 @@ interface BibleReaderProps {
   onListen?: (text: string, label: string) => void;
   onStopListening?: () => void;
   isListening?: boolean;
+  onTranslationChange?: (translation: BibleTranslation) => void;
 }
 
 type NoteDraft = { id?: string; verse: number; endVerse: number; passage: string; draft: string };
@@ -386,6 +389,7 @@ export default function BibleReader({
   onListen,
   onStopListening,
   isListening = false,
+  onTranslationChange,
 }: BibleReaderProps) {
   const language = preferences.language;
   const ui = getUI(language);
@@ -409,6 +413,7 @@ export default function BibleReader({
   const [activeTab, setActiveTab] = useState<"read" | "study">("read");
   const [settings, setSettings] = useState<ReaderSettings>(storedReaderSettings);
   const [showSettings, setShowSettings] = useState(false);
+  const [showTranslations, setShowTranslations] = useState(false);
   const [lastPosition] = useState<BiblePosition | null>(storedLastPosition);
   const [hintSeen, setHintSeen] = useState(() => readStoredJson<boolean>(BIBLE_SELECTION_HINT_STORAGE_KEY) === true);
 
@@ -625,12 +630,13 @@ export default function BibleReader({
     }
   }, [hintSeen]);
 
-  const sheetOpen = Boolean(noteDraft) || showSettings;
+  const sheetOpen = Boolean(noteDraft) || showSettings || showTranslations;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         if (noteDraft) setNoteDraft(null);
+        else if (showTranslations) setShowTranslations(false);
         else if (showSettings) setShowSettings(false);
         else if (selection.length) setSelection([]);
         return;
@@ -645,7 +651,7 @@ export default function BibleReader({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTab, goTo, isRtl, nextPosition, noteDraft, previousPosition, selection.length, sheetOpen, showNavigator, showSettings]);
+  }, [activeTab, goTo, isRtl, nextPosition, noteDraft, previousPosition, selection.length, sheetOpen, showNavigator, showSettings, showTranslations]);
 
   const selectedVerses = useMemo(
     () => (chapterData?.verses ?? []).filter((verse) => selection.includes(verse.verse)),
@@ -719,6 +725,14 @@ export default function BibleReader({
     showFlash(copy.noteDeleted);
   }
 
+  function pickTranslation(code: BibleTranslation) {
+    setShowTranslations(false);
+    if (code === preferences.bibleTranslation || !onTranslationChange) return;
+    setSelection([]);
+    onTranslationChange(code);
+    showFlash(`${copy.nowReading}: ${bibleTranslations[code].label}`);
+  }
+
   function listenToChapter() {
     if (isListening) {
       onStopListening?.();
@@ -733,6 +747,10 @@ export default function BibleReader({
   const showStudyErrorState = studyError && !displayedStudyData;
   const bottomOffset = "calc(5.75rem + var(--aletheia-safe-area-bottom, env(safe-area-inset-bottom, 0px)))";
   const portalTarget = typeof document !== "undefined" ? document.body : null;
+  const translationSheet = portalTarget && showTranslations ? createPortal(
+    <TranslationSheet theme={theme} copy={copy} language={language} current={preferences.bibleTranslation} isRtl={isRtl} bottomOffset={bottomOffset} onPick={pickTranslation} onClose={() => setShowTranslations(false)} />,
+    portalTarget
+  ) : null;
 
   if (showNavigator || !selectedBook) {
     return (
@@ -746,9 +764,11 @@ export default function BibleReader({
           currentChapter={selectedChapter}
           lastPosition={lastPosition && (lastPosition.book !== selectedBook || lastPosition.chapter !== selectedChapter) ? lastPosition : null}
           translation={preferences.bibleTranslation}
+          onChangeTranslation={onTranslationChange ? () => setShowTranslations(true) : undefined}
           onClose={selectedBook ? () => setShowNavigator(false) : undefined}
           onSelect={goTo}
         />
+        {translationSheet}
       </div>
     );
   }
@@ -838,13 +858,29 @@ export default function BibleReader({
           <span className="truncate text-[1.02rem] font-semibold tracking-[-0.01em]">{chapterTitle}</span>
           <ChevronDown size={16} aria-hidden="true" className="shrink-0" style={{ color: theme.textMuted }} />
         </button>
-        <span
-          className="inline-flex h-12 shrink-0 items-center rounded-full border px-3.5 text-[0.72rem] font-semibold uppercase tracking-[0.14em]"
-          style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}
-          title={showCloseEquivalentEditionNote ? ui.closeEquivalentEdition : undefined}
-        >
-          {preferences.bibleTranslation}
-        </span>
+        {onTranslationChange ? (
+          <button
+            type="button"
+            onClick={() => setShowTranslations(true)}
+            className="inline-flex h-12 shrink-0 items-center gap-1 rounded-full border ps-3.5 pe-2.5 text-[0.72rem] font-semibold uppercase tracking-[0.1em] transition active:scale-95"
+            style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}
+            aria-label={`${copy.changeTranslation}: ${bibleTranslations[preferences.bibleTranslation]?.label ?? preferences.bibleTranslation}`}
+            aria-haspopup="dialog"
+            aria-expanded={showTranslations}
+            title={showCloseEquivalentEditionNote ? `${copy.changeTranslation} · ${ui.closeEquivalentEdition}` : copy.changeTranslation}
+          >
+            {preferences.bibleTranslation}
+            <ChevronDown size={14} aria-hidden="true" className="shrink-0" style={{ color: theme.textMuted }} />
+          </button>
+        ) : (
+          <span
+            className="inline-flex h-12 shrink-0 items-center rounded-full border px-3.5 text-[0.72rem] font-semibold uppercase tracking-[0.14em]"
+            style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}
+            title={showCloseEquivalentEditionNote ? ui.closeEquivalentEdition : undefined}
+          >
+            {preferences.bibleTranslation}
+          </span>
+        )}
         {onListen ? (
           <button
             type="button"
@@ -1077,6 +1113,8 @@ export default function BibleReader({
         portalTarget
       ) : null}
 
+      {translationSheet}
+
       {portalTarget && noteDraft ? createPortal(
         <NoteEditorSheet
           theme={theme}
@@ -1110,6 +1148,7 @@ function BibleNavigator({
   currentChapter,
   lastPosition,
   translation,
+  onChangeTranslation,
   onClose,
   onSelect,
 }: {
@@ -1121,6 +1160,7 @@ function BibleNavigator({
   currentChapter: number;
   lastPosition: BiblePosition | null;
   translation: string;
+  onChangeTranslation?: () => void;
   onClose?: () => void;
   onSelect: (position: BiblePosition & { verse?: number }) => void;
 }) {
@@ -1143,7 +1183,22 @@ function BibleNavigator({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id="bible-navigator-title" className="text-[1.6rem] font-semibold tracking-[-0.02em]" style={{ color: theme.textPrimary }}>{copy.books}</h2>
-          <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.textMuted }}>{translation}</p>
+          {onChangeTranslation ? (
+            <button
+              type="button"
+              onClick={onChangeTranslation}
+              className="-ms-1 mt-0.5 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-xs font-semibold uppercase tracking-[0.16em]"
+              style={{ color: theme.textMuted }}
+              aria-label={`${copy.changeTranslation}: ${bibleTranslations[translation as BibleTranslation]?.label ?? translation}`}
+              aria-haspopup="dialog"
+              title={copy.changeTranslation}
+            >
+              {translation}
+              <ChevronDown size={13} aria-hidden="true" className="shrink-0" />
+            </button>
+          ) : (
+            <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.textMuted }}>{translation}</p>
+          )}
         </div>
         {onClose ? (
           <button type="button" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full border" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard, color: theme.textPrimary }} aria-label={copy.backToReading} title={copy.backToReading}>
@@ -1375,6 +1430,85 @@ function ReaderSettingsSheet({
               <span className="absolute top-0.5 size-6 rounded-full bg-white shadow transition-all" style={{ insetInlineStart: settings.verseNumbers ? "1.375rem" : "0.125rem" }} />
             </span>
           </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────
+// Translation picker
+// ──────────────────────────────────────────────
+
+function TranslationSheet({
+  theme,
+  copy,
+  language,
+  current,
+  isRtl,
+  bottomOffset,
+  onPick,
+  onClose,
+}: {
+  theme: ThemeColors;
+  copy: ReaderExperienceCopy;
+  language: LanguageCode;
+  current: BibleTranslation;
+  isRtl: boolean;
+  bottomOffset: string;
+  onPick: (code: BibleTranslation) => void;
+  onClose: () => void;
+}) {
+  const currentRef = useRef<HTMLButtonElement | null>(null);
+  const groups = useMemo(() => groupBibleTranslationsByLanguage(language, current), [language, current]);
+  useEffect(() => {
+    currentRef.current?.focus({ preventScroll: true });
+    currentRef.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  return (
+    <div dir={isRtl ? "rtl" : "ltr"} className="fixed inset-0 z-[70]" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bible-reader-translation-title"
+        onClick={(event) => event.stopPropagation()}
+        className="absolute inset-x-3 mx-auto flex max-w-md flex-col overflow-hidden rounded-[1.75rem] border shadow-[0_18px_48px_rgba(0,0,0,0.32)]"
+        style={{ bottom: bottomOffset, maxHeight: `calc(100dvh - ${bottomOffset} - 5.5rem)`, borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated }}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: theme.borderLight }}>
+          <h2 id="bible-reader-translation-title" className="text-base font-semibold" style={{ color: theme.textPrimary }}>{copy.changeTranslation}</h2>
+          <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
+          {groups.map((group) => (
+            <div key={group.language} role="radiogroup" aria-labelledby={`bible-translation-group-${group.language}`}>
+              <p id={`bible-translation-group-${group.language}`} className="px-2 pb-1 pt-3 text-[0.68rem] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.textMuted }}>
+                {languages[group.language].nativeName}
+              </p>
+              {group.translations.map((code) => {
+                const active = code === current;
+                return (
+                  <button
+                    key={code}
+                    ref={active ? currentRef : undefined}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onPick(code)}
+                    className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-start"
+                    style={{ backgroundColor: active ? theme.bgCard : "transparent", color: theme.textPrimary }}
+                  >
+                    <span className="min-w-0 flex-1 text-sm font-semibold leading-5" lang={bibleTranslations[code].language}>{bibleTranslations[code].label}</span>
+                    <span className="shrink-0 text-[0.68rem] font-semibold uppercase tracking-[0.1em]" style={{ color: theme.textMuted }}>{code}</span>
+                    <Check size={16} aria-hidden="true" className="shrink-0" style={{ color: accessibleAccentText(theme), opacity: active ? 1 : 0 }} />
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </section>
     </div>

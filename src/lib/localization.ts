@@ -232,6 +232,21 @@ export function bibleTranslationOptionsForLanguage(language: LanguageCode): Bibl
   return [...inUserLanguage, ...otherLanguages];
 }
 
+/** Groups translations by language: UI language first, then the active translation's language, then the rest. */
+export function groupBibleTranslationsByLanguage(language: LanguageCode, current: BibleTranslation) {
+  const groups = new Map<LanguageCode, BibleTranslation[]>();
+  for (const [code, translation] of Object.entries(bibleTranslations) as Array<[BibleTranslation, (typeof bibleTranslations)[BibleTranslation]]>) {
+    groups.set(translation.language, [...(groups.get(translation.language) ?? []), code]);
+  }
+  const order = [language, bibleTranslations[current]?.language, ...(Object.keys(languages) as LanguageCode[])];
+  const seen = new Set<LanguageCode>();
+  return order.flatMap((code) => {
+    if (!code || seen.has(code) || !groups.has(code)) return [];
+    seen.add(code);
+    return [{ language: code, translations: groups.get(code)! }];
+  });
+}
+
 export type ScriptureRead = {
   translation: string;
   label: string;
