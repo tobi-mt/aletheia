@@ -4,6 +4,7 @@ import { trackServerEvent } from "@/lib/analytics";
 import { normalizeAvatarUrl } from "@/lib/avatars";
 import { createCounselInviteToken, ensureCounselInviteAcceptanceSchema, hashCounselInviteToken } from "@/lib/counsel-invites";
 import { counselInviteUrl } from "@/lib/counsel-invite-links";
+import { incomingMessagePredicate, serializeCounselMessage, type CounselMessagePayload } from "@/lib/counsel-messages";
 import { many, one, run, withDbClient } from "@/lib/db";
 import { counselInviteEmail, emailConfigured, isEmailAddress, sendEmail } from "@/lib/email";
 import { readJsonBody } from "@/lib/request";
@@ -57,12 +58,7 @@ type SharedDecisionDeliveryRow = {
   attempted_at: string | null;
   delivered_at: string | null;
   delivery_updated_at: string | null;
-  comments: Array<{
-    id: string;
-    body: string;
-    createdAt: string;
-    acceptanceId: string | null;
-  }>;
+  comments: CounselMessagePayload[];
 };
 
 type SharedDecisionCommentRow = {
@@ -72,6 +68,9 @@ type SharedDecisionCommentRow = {
   body: string;
   created_at: string;
   acceptance_id: string | null;
+  client_message_id: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
 };
 
 type CommentRow = {
@@ -80,6 +79,9 @@ type CommentRow = {
   body: string;
   created_at: string;
   acceptance_id: string | null;
+  client_message_id: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
 };
 
 type ReceivedInviteRow = {
@@ -116,7 +118,7 @@ type CounselInvitePreviewPayload = {
     summary: string | null;
     waitingUntil: string | null;
     sharedAt: string;
-    comments: Array<{ id: string; body: string; createdAt: string; acceptanceId: string | null }>;
+    comments: CounselMessagePayload[];
   }>;
 };
 
@@ -134,7 +136,7 @@ async function sharedDecisions(contactId: string) {
 
 async function comments(contactId: string) {
   return many<CommentRow>(
-    `SELECT id, decision_id, body, created_at, acceptance_id
+    `SELECT id, decision_id, body, created_at, acceptance_id, client_message_id, delivered_at, read_at
      FROM counsel_comments
      WHERE contact_id = ?
      ORDER BY created_at DESC
@@ -245,18 +247,50 @@ async function receivedInvitePreviews(userId: string) {
           sharedAt: decision.shared_at,
           comments: commentRows
             .filter((comment) => comment.decision_id === decision.id)
-            .map((comment) => ({
-              id: comment.id,
-              body: comment.body,
-              createdAt: comment.created_at,
-              acceptanceId: comment.acceptance_id,
-            })),
+            .map((comment) => serializeCounselMessage(comment)),
         })),
       } satisfies CounselInvitePreviewPayload;
     })
   );
 
   return inviteRows.filter(Boolean) as CounselInvitePreviewPayload[];
+}
+
+async function markIncomingMessagesDelivered(userId: string, messageIds: string[]) {
+  if (!messageIds.length) return;
+  const scope = ` AND c.id IN (${messageIds.map(() => "?").join(",")})`;
+  const now = new Date().toISOString();
+  await Promise.all([
+    run(
+      `UPDATE counsel_comments c
+       SET delivered_at = ?
+       FROM counsel_invite_acceptances a
+       WHERE a.contact_id = c.contact_id
+         AND a.recipient_user_id = ?
+         AND c.delivered_at IS NULL
+         AND ${incomingMessagePredicate("c", "recipient")}${scope}`,
+      now,
+      userId,
+      userId,
+      ...messageIds
+    ),
+    run(
+      `UPDATE counsel_comments c
+       SET delivered_at = ?
+       FROM counsel_contacts k
+       WHERE k.id = c.contact_id
+         AND k.user_id = ?
+         AND c.delivered_at IS NULL
+         AND ${incomingMessagePredicate("c", "owner")}${scope}`,
+      now,
+      userId,
+      userId,
+      ...messageIds
+    ),
+  ]).catch((error) => {
+    // Receipts are best-effort; never block the counsel workspace on them.
+    console.warn("Could not mark counsel messages delivered", error);
+  });
 }
 
 export async function GET() {
@@ -275,34 +309,31 @@ export async function GET() {
      ORDER BY created_at DESC`,
     user.id
   );
-  const receivedInvites = await receivedInvitePreviews(user.id);
-  const recentShares = await recentSharedDecisions(user.id);
-  const recentShareComments = await many<SharedDecisionCommentRow>(
-    `SELECT c.id, c.contact_id, c.decision_id, c.body, c.created_at, c.acceptance_id
+  const [receivedInvites, recentShares, recentShareComments] = await Promise.all([
+    receivedInvitePreviews(user.id),
+    recentSharedDecisions(user.id),
+    many<SharedDecisionCommentRow>(
+    `SELECT c.id, c.contact_id, c.decision_id, c.body, c.created_at, c.acceptance_id,
+            c.client_message_id, c.delivered_at, c.read_at
      FROM counsel_comments c
      JOIN counsel_shared_decisions s
        ON s.contact_id = c.contact_id
       AND s.decision_id = c.decision_id
      WHERE s.user_id = ?
-     ORDER BY c.created_at ASC
+     ORDER BY c.created_at DESC
      LIMIT 200`,
     user.id
-  );
-  const commentsByShareKey = new Map<string, Array<{
-    id: string;
-    body: string;
-    createdAt: string;
-    acceptanceId: string | null;
-  }>>();
+    ),
+  ]);
+  await markIncomingMessagesDelivered(user.id, [
+    ...recentShareComments.map((comment) => comment.id),
+    ...receivedInvites.flatMap((invite) => invite.sharedDecisions.flatMap((decision) => decision.comments.map((comment) => comment.id))),
+  ]);
+  const commentsByShareKey = new Map<string, CounselMessagePayload[]>();
   for (const comment of recentShareComments) {
     const key = `${comment.contact_id}:${comment.decision_id}`;
     const bucket = commentsByShareKey.get(key) ?? [];
-    bucket.push({
-      id: comment.id,
-      body: comment.body,
-      createdAt: comment.created_at,
-      acceptanceId: comment.acceptance_id,
-    });
+    bucket.push(serializeCounselMessage(comment));
     commentsByShareKey.set(key, bucket);
   }
   const recentSharesByContact = new Map<string, Array<{
@@ -325,12 +356,7 @@ export async function GET() {
     attemptedAt: string | null;
     deliveredAt: string | null;
     deliveryUpdatedAt: string | null;
-    comments: Array<{
-      id: string;
-      body: string;
-      createdAt: string;
-      acceptanceId: string | null;
-    }>;
+    comments: CounselMessagePayload[];
   }>>();
 
   for (const share of recentShares) {

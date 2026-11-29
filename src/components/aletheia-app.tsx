@@ -71,6 +71,7 @@ import {
   WifiOff,
   Bell,
   BellRing,
+  ClipboardPaste,
   Clock3,
   ExternalLink,
   FileText,
@@ -128,8 +129,12 @@ import type { Mode } from "@/lib/wisdom-data";
 import { analyticsQuestionMetadata } from "@/lib/analytics-taxonomy";
 import { decisionStartedDiscerningBody, decisionTimelineObservation, localizeDecisionEventBody } from "@/lib/decision-copy";
 import { curatedAvatarOptions, defaultAvatarDataUrl, encodeAvatarCanvas, normalizeAvatarUrl } from "@/lib/avatars";
-import { challengeInviteAppUrl as buildChallengeInviteAppUrl, challengeInviteUrl as buildChallengeInviteUrl } from "@/lib/challenge-circles";
-import { counselInviteAppUrl as buildCounselInviteAppUrl, counselInviteUrl as buildCounselInviteUrl } from "@/lib/counsel-invite-links";
+import { challengeInviteUrl as buildChallengeInviteUrl } from "@/lib/challenge-circles";
+import { counselInviteUrl as buildCounselInviteUrl } from "@/lib/counsel-invite-links";
+import { inviteTokenFromUrl, inviteWebUrl, parseInviteLink } from "@/lib/invite-links";
+import { InviteAppHandoff, useInviteHandoffPlatform } from "@/components/invite-app-handoff";
+import { CounselMessageThread } from "@/components/counsel-message-thread";
+import { mergeThreadComments, type ThreadComment } from "@/lib/message-receipts";
 import { applyGratitudeImageEffect } from "@/lib/gratitude-image-effects";
 import { gratitudeEntriesMissingFromAccount, mergeGratitudeEntries } from "@/lib/gratitude-entry-merge";
 import { mergeSavedScriptures, scripturesMissingFromAccount } from "@/lib/saved-scripture-merge";
@@ -646,30 +651,17 @@ function writePersistedCounselInviteToken(token: string | null) {
   }
 }
 
-function challengeInviteTokenFromLocation(value: string | null) {
-  if (!value) {
-    return null;
-  }
+const IN_APP_INVITE_OPEN_EVENT = "aletheia:open-invite";
+const COUNSEL_RESUME_REFRESH_MS = 1_000;
 
-  try {
-    const fallbackOrigin = typeof window !== "undefined" ? getPublicAppOrigin() : "http://localhost:3000";
-    return new URL(value, fallbackOrigin).searchParams.get("challengeInvite");
-  } catch {
-    return null;
-  }
+function challengeInviteTokenFromLocation(value: string | null) {
+  const fallbackOrigin = typeof window !== "undefined" ? getPublicAppOrigin() : "http://localhost:3000";
+  return inviteTokenFromUrl(value, "challenge", fallbackOrigin);
 }
 
 function counselInviteTokenFromLocation(value: string | null) {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    const fallbackOrigin = typeof window !== "undefined" ? getPublicAppOrigin() : "http://localhost:3000";
-    return new URL(value, fallbackOrigin).searchParams.get("counselInvite");
-  } catch {
-    return null;
-  }
+  const fallbackOrigin = typeof window !== "undefined" ? getPublicAppOrigin() : "http://localhost:3000";
+  return inviteTokenFromUrl(value, "counsel", fallbackOrigin);
 }
 const GRATITUDE_SYNC_ENABLED = process.env.NEXT_PUBLIC_ENABLE_GRATITUDE_SYNC === "1";
 const GRATITUDE_SYNC_MIGRATION_KEY_PREFIX = "aletheia_gratitude_sync_migrated_";
@@ -3200,12 +3192,7 @@ type CounselShareDeliverySummaryView = {
   }>;
 };
 
-type CounselConversationComment = {
-  id: string;
-  body: string;
-  createdAt: string;
-  acceptanceId: string | null;
-};
+type CounselConversationComment = ThreadComment;
 
 type CounselInvitePreview = {
   invite: {
@@ -5897,6 +5884,8 @@ export function AletheiaApp({
   const [gratitudeSyncStatus, setGratitudeSyncStatus] = useState<GratitudeSyncStatus>("local");
   const [isOnline, setIsOnline] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const inviteHandoffPlatform = useInviteHandoffPlatform();
+  const keepAcceptedInviteHandoff = inviteHandoffPlatform === "ios" || inviteHandoffPlatform === "android";
   const [authMode, setAuthMode] = useState<AuthMode>("register");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -7785,6 +7774,81 @@ export function AletheiaApp({
     return storedGratitudeEntries();
   }, []);
 
+  const counselRefreshAtRef = useRef(0);
+  useEffect(() => {
+    const launchWindow = window as Window & {
+      launchQueue?: { setConsumer: (consumer: (params: { targetURL?: string }) => void) => void };
+    };
+    const queue = launchWindow.launchQueue;
+    if (!queue || Capacitor.isNativePlatform()) return;
+    queue.setConsumer(({ targetURL }) => {
+      if (targetURL && parseInviteLink(targetURL)) {
+        window.dispatchEvent(new CustomEvent(IN_APP_INVITE_OPEN_EVENT, { detail: { url: targetURL } }));
+      }
+    });
+    return () => queue.setConsumer(() => undefined);
+  }, []);
+  const counselRefreshRef = useRef<(() => void) | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    let refreshing = false;
+    const refreshCounsel = () => {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      const now = Date.now();
+      if (now - counselRefreshAtRef.current < COUNSEL_RESUME_REFRESH_MS) return;
+      counselRefreshAtRef.current = now;
+      refreshing = true;
+      void fetch("/api/counsel", { cache: "no-store" })
+        .then(async (response) => {
+          if (cancelled) return;
+          if (!response.ok) throw new Error(`Counsel refresh failed (${response.status})`);
+          const data = (await response.json()) as CounselWorkspaceData;
+          if (cancelled) return;
+          if (Array.isArray(data.contacts)) setCounselContacts((current) => data.contacts.map((contact) => ({
+            ...contact,
+            recentShares: contact.recentShares?.map((share) => ({
+              ...share,
+              comments: mergeThreadComments(
+                current.find((item) => item.id === contact.id)?.recentShares?.find((item) => item.id === share.id)?.comments ?? [],
+                share.comments.map((comment) => ({ ...comment, mine: !comment.acceptanceId }))
+              ),
+            })),
+          })));
+          const receivedInvites = data.receivedInvites;
+          if (Array.isArray(receivedInvites)) setReceivedCounselInvites((current) => receivedInvites.map((invite) => ({
+            ...invite,
+            sharedDecisions: invite.sharedDecisions.map((decision) => ({
+              ...decision,
+              comments: mergeThreadComments(
+                current.find((item) => item.invite.contactId === invite.invite.contactId)?.sharedDecisions.find((item) => item.id === decision.id)?.comments ?? [],
+                decision.comments.map((comment) => ({ ...comment, mine: Boolean(comment.acceptanceId) }))
+              ),
+            })),
+          })));
+        })
+        .catch((error) => console.warn("Could not refresh counsel on resume", error))
+        .finally(() => { refreshing = false; });
+    };
+    // The workspace bootstrap already loaded counsel data; only refresh on later resumes.
+    counselRefreshAtRef.current = 0;
+    counselRefreshRef.current = refreshCounsel;
+    document.addEventListener("visibilitychange", refreshCounsel);
+    window.addEventListener("focus", refreshCounsel);
+    return () => {
+      cancelled = true;
+      counselRefreshRef.current = null;
+      document.removeEventListener("visibilitychange", refreshCounsel);
+      window.removeEventListener("focus", refreshCounsel);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || nativePushResumeCount === 0) return;
+    counselRefreshRef.current?.();
+  }, [nativePushResumeCount, userId]);
+
   const loadSignedInWorkspace = useCallback(async (signedInUser: User) => {
     const localPreferences = storedPreferences();
     const localSavedScriptures = storedSavedScriptures();
@@ -8484,8 +8548,17 @@ export function AletheiaApp({
 
     void bootstrapCounselInvite();
 
+    const handleInAppInviteOpen = (event: Event) => {
+      const url = (event as CustomEvent<{ url?: string }>).detail?.url;
+      if (url) {
+        void openCounselInvite(url, true, false);
+      }
+    };
+    window.addEventListener(IN_APP_INVITE_OPEN_EVENT, handleInAppInviteOpen);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(IN_APP_INVITE_OPEN_EVENT, handleInAppInviteOpen);
       void appUrlOpenHandle?.remove();
     };
   }, [ts]);
@@ -8568,8 +8641,17 @@ export function AletheiaApp({
 
     void bootstrapChallengeInvite();
 
+    const handleInAppInviteOpen = (event: Event) => {
+      const url = (event as CustomEvent<{ url?: string }>).detail?.url;
+      if (url) {
+        void openChallengeInvite(url, true, false);
+      }
+    };
+    window.addEventListener(IN_APP_INVITE_OPEN_EVENT, handleInAppInviteOpen);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(IN_APP_INVITE_OPEN_EVENT, handleInAppInviteOpen);
       void appUrlOpenHandle?.remove();
     };
   }, [ts]);
@@ -13270,6 +13352,37 @@ function startFirstRunGuestFlow() {
     setCounselRemovalPrompt({ contactId: contact.id, contactName: contact.name });
   }
 
+  async function pasteInviteLink() {
+    let clipboardText = "";
+    try {
+      clipboardText = (await navigator.clipboard?.readText?.()) ?? "";
+    } catch (error) {
+      // Clipboard access can be denied; fall back to a manual paste prompt.
+      console.warn("Clipboard unavailable; requesting manual invite paste", error);
+    }
+    let parsed = parseInviteLink(clipboardText, { fallbackOrigin: getPublicAppOrigin() });
+    if (!parsed) {
+      const manual = window.prompt(ts("inviteHandoff.pastePrompt", "Paste the invite link you received"));
+      parsed = parseInviteLink(manual, { fallbackOrigin: getPublicAppOrigin() });
+      if (manual === null) {
+        return;
+      }
+    }
+    if (!parsed) {
+      announceWorkflow(
+        ts("inviteHandoff.pasteInvalidTitle", "That isn't an Aletheia invite link"),
+        ts("inviteHandoff.pasteInvalidBody", "Copy the full invite link from the message you received, then try again."),
+        "warning"
+      );
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent(IN_APP_INVITE_OPEN_EVENT, {
+        detail: { url: inviteWebUrl(parsed.kind, parsed.token, getPublicAppOrigin()) },
+      })
+    );
+  }
+
   async function acceptCounselInvite() {
     if (!counselInviteToken) {
       return;
@@ -13285,9 +13398,13 @@ function startFirstRunGuestFlow() {
       writeStoredCounselInviteToken(null);
       writePersistedCounselInviteToken(null);
       setCounselInviteAuthOpen(false);
-      setCounselInviteToken(null);
-      setCounselInvitePreview(null);
-      setCounselInviteContactId(null);
+      if (keepAcceptedInviteHandoff) {
+        setCounselInvitePreview(data);
+      } else {
+        setCounselInviteToken(null);
+        setCounselInvitePreview(null);
+        setCounselInviteContactId(null);
+      }
       setStatusMessage(ts('status.inviteAccepted'));
       setActiveView("decisions", "counsel_invite_accepted");
       if (firstSharedDecisionId) {
@@ -13324,64 +13441,91 @@ function startFirstRunGuestFlow() {
     }
   }
 
-  async function addCounselInviteComment(decisionId: string, body: string, contactIdOverride?: string | null) {
-    const contactId = contactIdOverride ?? counselInviteContactId;
-    if (!counselInviteToken && !contactId) {
-      return;
-    }
-    const response = await fetch(
-      contactId
-        ? `/api/counsel/acceptances/${encodeURIComponent(contactId)}/comments`
-        : `/api/counsel/invite/${encodeURIComponent(counselInviteToken ?? "")}/comments`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decisionId, body }),
-      }
-    );
-    const data = (await response.json()) as { comment?: { id: string; body: string; createdAt: string; acceptanceId: string | null }; error?: string; errorCode?: string };
-    if (response.ok && data.comment) {
-      setCounselInvitePreview((current) =>
-        current
-          ? {
-              ...current,
-              sharedDecisions: current.sharedDecisions.map((decision) =>
-                decision.id === decisionId
-                  ? { ...decision, comments: [data.comment!, ...decision.comments] }
-                  : decision
-              ),
-            }
-          : current
-      );
-      setCounselInviteStatus(ts('status.commentShared'));
-      return data.comment;
-    } else {
-      setCounselInviteStatus(resolveApiErrorMessage(data.error, data.errorCode, 'notifications.summaryNotSharedBody'));
+  function rememberCounselMessage(comment: ThreadComment, contactId?: string | null, decisionId?: string, sharedDecisionId?: string) {
+    const updateInvite = (invite: CounselInvitePreview) => invite.invite.contactId === contactId ? {
+      ...invite,
+      sharedDecisions: invite.sharedDecisions.map((decision) =>
+        decision.id === decisionId ? { ...decision, comments: mergeThreadComments(decision.comments, [comment]) } : decision
+      ),
+    } : invite;
+    if (contactId) {
+      setCounselInvitePreview((current) => current ? updateInvite(current) : current);
+      setReceivedCounselInvites((current) => current.map(updateInvite));
+    } else if (sharedDecisionId) {
+      setCounselContacts((current) => current.map((contact) => ({
+        ...contact,
+        recentShares: contact.recentShares?.map((share) =>
+          share.id === sharedDecisionId ? { ...share, comments: mergeThreadComments(share.comments, [comment]) } : share
+        ),
+      })));
     }
   }
 
-  async function addSharedDecisionComment(sharedDecisionId: string, body: string) {
-    const response = await fetch(`/api/counsel/shared/${encodeURIComponent(sharedDecisionId)}/comments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ body }),
-    });
-    const data = (await response.json()) as { comment?: { id: string; body: string; createdAt: string; acceptanceId: string | null }; error?: string; errorCode?: string };
-    if (!response.ok || !data.comment) {
-      throw new Error(resolveApiErrorMessage(data.error, data.errorCode, "notifications.summaryNotSharedBody"));
+  async function addCounselInviteComment(decisionId: string, body: string, contactIdOverride?: string | null, clientMessageId?: string) {
+    const contactId = contactIdOverride ?? counselInviteContactId;
+    if (!counselInviteToken && !contactId) {
+      throw new Error(ts("messageReceipts.failed"));
     }
-    return data.comment;
+    const pending: ThreadComment | null = clientMessageId ? {
+      id: clientMessageId, clientMessageId, body, createdAt: new Date().toISOString(), acceptanceId: null, mine: true, localStatus: "sending",
+    } : null;
+    if (pending) rememberCounselMessage(pending, contactId, decisionId);
+    try {
+      const response = await fetch(
+        contactId
+          ? `/api/counsel/acceptances/${encodeURIComponent(contactId)}/comments`
+          : `/api/counsel/invite/${encodeURIComponent(counselInviteToken ?? "")}/comments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ decisionId, body, clientMessageId }),
+        }
+      );
+      const data = (await response.json()) as { comment?: ThreadComment; error?: string; errorCode?: string };
+      if (response.ok && data.comment) {
+        setCounselInviteStatus(ts('status.commentShared'));
+        rememberCounselMessage({ ...data.comment, mine: true }, contactId, decisionId);
+        return data.comment;
+      } else {
+        const message = resolveApiErrorMessage(data.error, data.errorCode, 'notifications.summaryNotSharedBody');
+        setCounselInviteStatus(message);
+        throw new Error(message);
+      }
+    } catch (error) {
+      if (pending) rememberCounselMessage({ ...pending, localStatus: "failed" }, contactId, decisionId);
+      throw error;
+    }
+  }
+
+  async function addSharedDecisionComment(sharedDecisionId: string, body: string, clientMessageId?: string) {
+    const pending: ThreadComment | null = clientMessageId ? {
+      id: clientMessageId, clientMessageId, body, createdAt: new Date().toISOString(), acceptanceId: null, mine: true, localStatus: "sending",
+    } : null;
+    if (pending) rememberCounselMessage(pending, null, undefined, sharedDecisionId);
+    try {
+      const response = await fetch(`/api/counsel/shared/${encodeURIComponent(sharedDecisionId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body, clientMessageId }),
+      });
+      const data = (await response.json()) as { comment?: ThreadComment; error?: string; errorCode?: string };
+      if (!response.ok || !data.comment) {
+        throw new Error(resolveApiErrorMessage(data.error, data.errorCode, "notifications.summaryNotSharedBody"));
+      }
+      const savedComment = data.comment;
+      rememberCounselMessage({ ...savedComment, mine: true }, null, undefined, sharedDecisionId);
+      return savedComment;
+    } catch (error) {
+      if (pending) rememberCounselMessage({ ...pending, localStatus: "failed" }, null, undefined, sharedDecisionId);
+      throw error;
+    }
   }
 
   function challengeInviteTokenFromUrl(value: string | null) {
     if (!value) {
       return null;
     }
-    try {
-      return new URL(value).searchParams.get("challengeInvite");
-    } catch {
-      return null;
-    }
+    return inviteTokenFromUrl(value, "challenge");
   }
 
   function challengeInviteActiveToken() {
@@ -13416,10 +13560,12 @@ function startFirstRunGuestFlow() {
         setRequestedLibrarySection("formation");
         showView("library");
         writeStoredChallengeInviteToken(null);
-        setChallengeInviteToken(null);
-        setChallengeInvitePreview(null);
-        setChallengeInviteStatus("");
-        setChallengeInviteUrl(null);
+        if (!keepAcceptedInviteHandoff) {
+          setChallengeInviteToken(null);
+          setChallengeInvitePreview(null);
+          setChallengeInviteStatus("");
+          setChallengeInviteUrl(null);
+        }
         setChallengeInviteAuthOpen(false);
       }
       refreshChallengeCircles();
@@ -14060,6 +14206,7 @@ function startFirstRunGuestFlow() {
                       pendingCounselThreadTarget={pendingCounselThreadTarget}
                       onPendingCounselThreadTargetHandled={() => setPendingCounselThreadTarget(null)}
                       onRemoveCounselContact={removeCounselContact}
+                      onPasteInviteLink={() => void pasteInviteLink()}
                       onAddRule={addRuleOfLife}
                       theme={theme}
                     />
@@ -14376,6 +14523,7 @@ function startFirstRunGuestFlow() {
       />
       <CounselInviteModal
         theme={theme}
+        language={preferences.language}
         token={counselInviteToken}
         preview={counselInvitePreview}
         contactId={counselInviteContactId}
@@ -25886,26 +26034,12 @@ function SharedDecisionDetailModal({
   ts: (key: string, fallback?: string) => string;
   language: LanguageCode;
   item: SharedCounselDecisionItem | null;
-  onSendComment: (decisionId: string, body: string, contactIdOverride?: string | null) => Promise<{ id: string; body: string; createdAt: string; acceptanceId: string | null } | void> | { id: string; body: string; createdAt: string; acceptanceId: string | null } | void;
+  onSendComment: (decisionId: string, body: string, contactIdOverride?: string | null, clientMessageId?: string) => Promise<ThreadComment | void> | ThreadComment | void;
   focusComposer?: boolean;
   onClose: () => void;
 }) {
   const canUsePortal = typeof document !== "undefined";
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [threadComments, setThreadComments] = useState<CounselConversationComment[]>(() => item?.decision.comments ?? []);
-  const draftTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   useBodyScrollLock(open && canUsePortal);
-
-  useEffect(() => {
-    if (!open || !focusComposer || !canUsePortal) {
-      return;
-    }
-    const focusHandle = window.requestAnimationFrame(() => {
-      draftTextareaRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(focusHandle);
-  }, [canUsePortal, focusComposer, open]);
 
   if (!open || !canUsePortal || !item) {
     return null;
@@ -25928,33 +26062,6 @@ function SharedDecisionDetailModal({
   const waitingUntil = formatDate(decision.waitingUntil);
   const roleLabel = localizedCounselRoleLabel(invite.invite.role, ts);
   const modeLabel = isMode(decision.mode) ? ts(modeTranslationKey(decision.mode), decision.mode) : decision.mode;
-  const sortedComments = [...threadComments].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
-
-  async function submitComment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending) {
-      return;
-    }
-    setSending(true);
-    try {
-      const createdComment = await onSendComment(decision.id, body, invite.invite.contactId ?? null);
-      setDraft("");
-      if (createdComment) {
-        setThreadComments((current) => [
-          ...current,
-          {
-            id: createdComment.id,
-            body: createdComment.body,
-            createdAt: createdComment.createdAt,
-            acceptanceId: createdComment.acceptanceId ?? null,
-          },
-        ]);
-      }
-    } finally {
-      setSending(false);
-    }
-  }
 
   return createPortal(
     <div
@@ -26054,55 +26161,20 @@ function SharedDecisionDetailModal({
               </div>
             </div>
 
-            <div className="mt-3 space-y-2.5">
-              {sortedComments.length ? (
-                sortedComments.map((comment) => {
-                  const direction = comment.acceptanceId ? "out" : "in";
-                  return (
-                    <div key={comment.id} className={`flex ${direction === "out" ? "justify-end" : "justify-start"}`}>
-                      <div
-                        className={`max-w-[92%] rounded-[1.15rem] border px-4 py-3 ${direction === "out" ? "text-right" : "text-left"}`}
-                        style={{
-                          borderColor: direction === "out" ? theme.primary : theme.borderLight,
-                          backgroundColor: direction === "out" ? theme.primary : theme.bgCardElevated,
-                          color: direction === "out" ? theme.textOnPrimary : theme.textPrimary,
-                        }}
-                      >
-                        <p className="text-sm leading-6">
-                          {comment.body}
-                        </p>
-                        <p className="mt-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: direction === "out" ? "rgba(255,255,255,0.82)" : theme.textMuted }}>
-                          {direction === "out" ? ts("labels.me", "You") : invite.invite.name} · {formatThreadTimestamp(comment.createdAt, language)}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="rounded-[1rem] border border-dashed p-3 text-sm leading-6" style={{ borderColor: theme.borderMedium, color: theme.textSecondary }}>
-                  {ts("labels.noSharedDecisionsYet", "No private messages yet.")}
-                </p>
-              )}
-            </div>
-
-            <form className="mt-4 grid gap-2" onSubmit={submitComment}>
-              <textarea
-                ref={draftTextareaRef}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                className="min-h-24 resize-none rounded-[1rem] border px-3 py-2 text-sm leading-6 outline-none"
-                style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                placeholder={ts("placeholders.counselPlaceholder")}
-              />
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                className="h-11 rounded-full px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }}
-              >
-                {sending ? ts("labels.working") : ts("labels.sendPrivateComment")}
-              </button>
-            </form>
+            {invite.invite.contactId ? <CounselMessageThread
+              key={`${invite.invite.contactId}:${decision.id}`}
+              contactId={invite.invite.contactId}
+              decisionId={decision.id}
+              initialComments={decision.comments}
+              owner={false}
+              name={invite.invite.name}
+              theme={theme}
+              ts={ts}
+              language={language}
+              canSend={invite.invite.permissions.canCommentOnDecisions}
+              focusComposer={focusComposer}
+              onSend={(body, clientMessageId) => onSendComment(decision.id, body, invite.invite.contactId, clientMessageId)}
+            /> : null}
           </section>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4" style={{ borderColor: theme.borderLight }}>
@@ -26141,25 +26213,11 @@ function OutgoingSharedDecisionDetailModal({
     share: CounselShareDeliverySummaryView;
   } | null;
   onClose: () => void;
-  onSendComment: (sharedDecisionId: string, body: string) => Promise<CounselConversationComment | void> | CounselConversationComment | void;
+  onSendComment: (sharedDecisionId: string, body: string, clientMessageId?: string) => Promise<CounselConversationComment | void> | CounselConversationComment | void;
   focusComposer?: boolean;
 }) {
   const canUsePortal = typeof document !== "undefined";
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [threadComments, setThreadComments] = useState<CounselConversationComment[]>(() => item?.share.comments ?? []);
-  const draftTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   useBodyScrollLock(open && canUsePortal);
-
-  useEffect(() => {
-    if (!open || !focusComposer || !canUsePortal) {
-      return;
-    }
-    const focusHandle = window.requestAnimationFrame(() => {
-      draftTextareaRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(focusHandle);
-  }, [canUsePortal, focusComposer, open]);
 
   if (!open || !canUsePortal || !item) {
     return null;
@@ -26176,33 +26234,6 @@ function OutgoingSharedDecisionDetailModal({
   const roleLabel = localizedCounselRoleLabel(contact.role, ts);
   const modeLabel = isMode(share.mode) ? ts(modeTranslationKey(share.mode), share.mode) : share.mode;
   const recipientCount = Math.max(share.acceptedRecipientCount, contact.inviteStatus === "accepted" ? 1 : 0);
-  const sortedComments = [...threadComments].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
-
-  async function submitComment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending) {
-      return;
-    }
-    setSending(true);
-    try {
-      const createdComment = await onSendComment(share.id, body);
-      setDraft("");
-      if (createdComment) {
-        setThreadComments((current) => [
-          ...current,
-          {
-            id: createdComment.id,
-            body: createdComment.body,
-            createdAt: createdComment.createdAt,
-            acceptanceId: createdComment.acceptanceId,
-          },
-        ]);
-      }
-    } finally {
-      setSending(false);
-    }
-  }
 
   return createPortal(
     <div
@@ -26264,7 +26295,7 @@ function OutgoingSharedDecisionDetailModal({
                 {ts("labels.comments")}
               </p>
               <p className="mt-1.5 text-lg font-semibold tracking-tight" style={{ color: theme.textPrimary }}>
-                {sortedComments.length}
+                {share.comments.length}
               </p>
             </div>
           </div>
@@ -26299,52 +26330,19 @@ function OutgoingSharedDecisionDetailModal({
               </div>
             </div>
 
-            <div className="mt-3 space-y-2.5">
-              {sortedComments.length ? (
-                sortedComments.map((comment) => {
-                  const direction = comment.acceptanceId ? "in" : "out";
-                  return (
-                    <div key={comment.id} className={`flex ${direction === "out" ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-[92%] rounded-[1.15rem] border px-4 py-3 ${direction === "out" ? "text-right" : "text-left"}`} style={{
-                        borderColor: direction === "out" ? theme.primary : theme.borderLight,
-                        backgroundColor: direction === "out" ? theme.primary : theme.bgCard,
-                        color: direction === "out" ? theme.textOnPrimary : theme.textPrimary,
-                      }}>
-                        <p className="text-sm leading-6">
-                          {comment.body}
-                        </p>
-                        <p className="mt-1 text-[10px] uppercase tracking-[0.08em]" style={{ color: direction === "out" ? "rgba(255,255,255,0.82)" : theme.textMuted }}>
-                          {direction === "out" ? ts("labels.me", "You") : contact.name} · {formatThreadTimestamp(comment.createdAt, language)}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="rounded-[1rem] border border-dashed p-3 text-sm leading-6" style={{ borderColor: theme.borderMedium, color: theme.textSecondary }}>
-                  {ts("labels.noSharedDecisionsYet", "No private messages yet.")}
-                </p>
-              )}
-            </div>
-
-            <form className="mt-4 grid gap-2" onSubmit={submitComment}>
-              <textarea
-                ref={draftTextareaRef}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                className="min-h-24 resize-none rounded-[1rem] border px-3 py-2 text-sm leading-6 outline-none"
-                style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                placeholder={ts("placeholders.counselPlaceholder")}
-              />
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                className="h-11 rounded-full px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
-                style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }}
-              >
-                {sending ? ts("labels.working") : ts("labels.sendPrivateComment")}
-              </button>
-            </form>
+            <CounselMessageThread
+              key={`${contact.id}:${share.decisionId}`}
+              contactId={contact.id}
+              decisionId={share.decisionId}
+              initialComments={share.comments}
+              owner
+              name={contact.name}
+              theme={theme}
+              ts={ts}
+              language={language}
+              focusComposer={focusComposer}
+              onSend={(body, clientMessageId) => onSendComment(share.id, body, clientMessageId)}
+            />
           </section>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4" style={{ borderColor: theme.borderLight }}>
@@ -26627,6 +26625,7 @@ function StreakMilestonesModal({
 
 function CounselInviteModal({
   theme,
+  language,
   token,
   preview,
   contactId,
@@ -26661,6 +26660,7 @@ function CounselInviteModal({
   onClose,
 }: {
   theme: ThemeColors;
+  language: LanguageCode;
   token: string | null;
   preview: CounselInvitePreview | null;
   contactId: string | null;
@@ -26689,21 +26689,20 @@ function CounselInviteModal({
   onGoogleSignIn: () => void;
   onAppleSignIn: () => void;
   onAccept: () => void;
-  onComment: (decisionId: string, body: string, contactId?: string | null) => void;
+  onComment: (decisionId: string, body: string, contactId?: string | null, clientMessageId?: string) => Promise<ThreadComment | void>;
   onRequestSignIn: (mode?: AuthMode) => void;
   onCloseAuth: () => void;
   onClose: () => void;
 }) {
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [expandedThreadId, setExpandedThreadId] = useState<string | null>(null);
   useBodyScrollLock(Boolean(token || preview));
   const authBusy = isWorking || authStatus === "checking" || authStatus === "signing-in" || authStatus === "signing-out";
-  const showOpenInApp = Boolean(token) && !Capacitor.isNativePlatform();
-  const inviteToken = token ?? "";
   if (!token && !preview) {
     return null;
   }
   const accepted = preview?.invite.status === "accepted";
   const canComment = Boolean(preview?.invite.permissions.canCommentOnDecisions);
+  const threadContactId = contactId ?? preview?.invite.contactId;
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: 'rgba(13, 23, 20, 0.42)' }}>
@@ -26731,6 +26730,8 @@ function CounselInviteModal({
         </div>
 
         {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
+
+        <InviteAppHandoff theme={theme} ts={ts} kind="counsel" token={token} accepted={accepted} publicOrigin={getPublicAppOrigin()} />
 
         {preview ? (
           <>
@@ -26760,15 +26761,6 @@ function CounselInviteModal({
                         {ts("challenges.afterSignInTapAcceptInvite")}
                       </p>
                     </div>
-                    {showOpenInApp ? (
-                      <a
-                        href={buildCounselInviteAppUrl(inviteToken)}
-                        className="inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                        style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                      >
-                        {ts("labels.openInApp")}
-                      </a>
-                    ) : null}
                   </div>
                     <RailButtonTray theme={theme} label={ts("auth.signInForSync")}>
                       <button className="h-10 shrink-0 snap-start whitespace-nowrap rounded-full px-4 text-sm font-semibold" style={{ backgroundColor: authMode === "login" ? theme.primary : theme.bgInput, color: authMode === "login" ? theme.textOnPrimary : theme.textPrimary, borderColor: theme.borderMedium, borderStyle: "solid", borderWidth: authMode === "login" ? 0 : 1 }} onClick={() => setAuthMode("login")}>
@@ -26861,15 +26853,6 @@ function CounselInviteModal({
                         {ts("challenges.afterSignInTapAcceptInvite")}
                       </p>
                     </div>
-                    {showOpenInApp ? (
-                      <a
-                        href={buildCounselInviteAppUrl(inviteToken)}
-                        className="inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                        style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                      >
-                        {ts("labels.openInApp")}
-                      </a>
-                    ) : null}
                     <RailButtonTray theme={theme} label={ts("auth.signInForSync")}>
                       <button className="h-11 shrink-0 snap-start whitespace-nowrap rounded-full px-4 text-sm font-semibold" style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }} onClick={() => onRequestSignIn("register")}>
                         {ts("auth.createNewAccount")}
@@ -26908,38 +26891,24 @@ function CounselInviteModal({
                     <p className="mt-3 whitespace-pre-wrap text-sm leading-6" style={{ color: theme.textSecondary }}>
                       {decision.summary || ts('labels.sharedDecisionSummaryPending')}
                     </p>
-                    {decision.comments.length ? (
-                      <div className="mt-3 space-y-2">
-                        {decision.comments.map((comment) => (
-                          <p key={comment.id} className="rounded-2xl border p-3 text-sm leading-6" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>
-                            {comment.body}
-                          </p>
-                        ))}
-                      </div>
-                    ) : null}
-                    {canComment ? (
-                      <form
-                        className="mt-3 grid gap-2"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          const body = drafts[decision.id]?.trim();
-                          if (!body) {
-                            return;
-                          }
-                          onComment(decision.id, body, contactId);
-                          setDrafts((current) => ({ ...current, [decision.id]: "" }));
-                        }}
-                      >
-                        <textarea
-                          value={drafts[decision.id] ?? ""}
-                          onChange={(event) => setDrafts((current) => ({ ...current, [decision.id]: event.target.value }))}
-                          className="min-h-24 resize-none rounded-2xl border px-3 py-2 text-sm leading-6 outline-none"
-                          style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                          placeholder={ts('placeholders.counselPlaceholder')}
-                        />
-                        <button className="h-10 rounded-full px-3 text-sm font-semibold" style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }}>{ts('labels.sendPrivateComment')}</button>
-                      </form>
-                    ) : null}
+                    {user && threadContactId ? <>
+                      <button type="button" aria-expanded={(expandedThreadId ?? preview.sharedDecisions[0]?.id) === decision.id} onClick={() => setExpandedThreadId((current) => (current ?? preview.sharedDecisions[0]?.id) === decision.id ? "" : decision.id)} className="mt-3 min-h-11 rounded-full border px-4 text-sm font-semibold" style={{ borderColor: theme.borderMedium, color: theme.textPrimary }}>
+                        {ts("labels.comments")}
+                      </button>
+                      {(expandedThreadId ?? preview.sharedDecisions[0]?.id) === decision.id ? <CounselMessageThread
+                        key={`${threadContactId}:${decision.id}`}
+                        contactId={threadContactId}
+                        decisionId={decision.id}
+                        initialComments={decision.comments}
+                        owner={false}
+                        name={preview.invite.name}
+                        theme={theme}
+                        ts={ts}
+                        language={language}
+                        canSend={canComment}
+                        onSend={(body, clientMessageId) => onComment(decision.id, body, threadContactId, clientMessageId)}
+                      /> : null}
+                    </> : null}
                   </article>
                 ))}
                 {!preview.sharedDecisions.length ? (
@@ -27045,8 +27014,6 @@ function ChallengeInviteModal({
   const [nudgeDraft, setNudgeDraft] = useState("");
   useBodyScrollLock(Boolean(token));
   const authBusy = isWorking || authStatus === "checking" || authStatus === "signing-in" || authStatus === "signing-out";
-  const showOpenInApp = Boolean(token) && !Capacitor.isNativePlatform();
-  const inviteToken = token ?? "";
   if (!preview) {
     if (!token) {
       return null;
@@ -27074,6 +27041,8 @@ function ChallengeInviteModal({
           </div>
 
           {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
+
+          <InviteAppHandoff theme={theme} ts={ts} kind="challenge" token={token} publicOrigin={getPublicAppOrigin()} />
 
           <div className="mt-4 flex justify-end">
             <button className="h-10 rounded-full px-4 text-sm font-semibold" style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }} onClick={onClose}>
@@ -27185,6 +27154,8 @@ function ChallengeInviteModal({
           </div>
 
         {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
+
+        <InviteAppHandoff theme={theme} ts={ts} kind="challenge" token={token} accepted={accepted} publicOrigin={getPublicAppOrigin()} />
 
         {details ? (
           <div className="mt-3.5 rounded-2xl border p-3.5" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
@@ -27384,15 +27355,6 @@ function ChallengeInviteModal({
               ) : null}
             </div>
 
-            {showOpenInApp ? (
-              <a
-                href={buildChallengeInviteAppUrl(inviteToken)}
-                className="inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-              >
-                {ts("labels.openInApp")}
-              </a>
-            ) : null}
           </div>
         ) : (
           <div className="mt-3.5 space-y-3 rounded-2xl border p-4" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
@@ -27534,15 +27496,6 @@ function ChallengeInviteModal({
                     <button className="h-11 w-full rounded-full border px-4 text-sm font-semibold" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }} disabled={authBusy} onClick={onGoogleSignIn}>
                       {authProvider === "google" ? ts("auth.openingGoogle") : ts("auth.continueWithGoogle")}
                     </button>
-                  ) : null}
-                  {showOpenInApp ? (
-                    <a
-                      href={buildChallengeInviteAppUrl(inviteToken)}
-                      className="inline-flex h-10 items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                      style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
-                    >
-                      {ts("labels.openInApp")}
-                    </a>
                   ) : null}
                 </div>
               )
@@ -30261,6 +30214,7 @@ function DecisionCompanionPanel({
   onPendingDecisionShareSurfaceFocusHandled,
   pendingCounselThreadTarget,
   onPendingCounselThreadTargetHandled,
+  onPasteInviteLink,
   onRemoveCounselContact,
   onAddRule,
   theme,
@@ -30313,8 +30267,8 @@ function DecisionCompanionPanel({
   onAddCounsel: (event: FormEvent<HTMLFormElement>) => void;
   onShareCounselInvite: (channel?: ShareChannel) => void;
   onBulkShareDecisionsWithCounsel: (contactId: string, decisionIds: string[]) => void;
-  onSendSharedDecisionComment: (sharedDecisionId: string, body: string) => Promise<CounselConversationComment | void> | CounselConversationComment | void;
-  onSendCounselInviteComment: (decisionId: string, body: string, contactIdOverride?: string | null) => Promise<{ id: string; body: string; createdAt: string; acceptanceId: string | null } | void> | { id: string; body: string; createdAt: string; acceptanceId: string | null } | void;
+  onSendSharedDecisionComment: (sharedDecisionId: string, body: string, clientMessageId?: string) => Promise<CounselConversationComment | void> | CounselConversationComment | void;
+  onSendCounselInviteComment: (decisionId: string, body: string, contactIdOverride?: string | null, clientMessageId?: string) => Promise<ThreadComment | void> | ThreadComment | void;
   onUpdateDecision: (id: string, patch: Partial<WisdomDecision> & { waitingDays?: number | null; revisitDays?: number | null; outcomeReviewDays?: number | null; event?: string; }) => Promise<void> | void;
   pendingDecisionComposerFocus: "title" | "pressure" | null;
   onPendingDecisionComposerFocusHandled: () => void;
@@ -30332,6 +30286,7 @@ function DecisionCompanionPanel({
   } | null;
   onPendingCounselThreadTargetHandled: () => void;
   onRemoveCounselContact: (contactId: string) => void;
+  onPasteInviteLink?: () => void;
   onAddRule: (event: FormEvent<HTMLFormElement>) => void;
   theme: ThemeColors;
 }) {
@@ -31010,6 +30965,17 @@ function DecisionCompanionPanel({
                   <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('labels.counselCircle')}</p>
                   <h3 className="mt-1 text-lg font-semibold" style={{ color: theme.textPrimary }}>{ts('labels.inviteTrustedPeoplePrivate')}</h3>
                 </div>
+                {onPasteInviteLink ? (
+                  <button
+                    type="button"
+                    onClick={onPasteInviteLink}
+                    className="inline-flex h-10 shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border px-4 text-sm font-semibold"
+                    style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
+                  >
+                    <ClipboardPaste size={15} aria-hidden="true" />
+                    {ts("inviteHandoff.pasteInvite", "Paste invite link")}
+                  </button>
+                ) : null}
               </div>
               {counselSummaries.length > 0 ? (
                 <div className="mt-4 border-t" style={{ borderColor: theme.borderLight }}>

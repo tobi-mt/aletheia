@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "In der Aletheia-App fortfahren",
+    "body": "Öffne die Einladung in der App oder nimm sie hier an. Sie wird in beiden Fällen mit deinem Konto synchronisiert.",
+    "acceptedBody": "Angenommen und in deinem Konto gespeichert. Öffne die App, um fortzufahren.",
+    "fallbackBody": "Die App wurde nicht geöffnet. Du kannst hier mit demselben Konto die Einladung annehmen.",
+    "inAppBrowserBody": "Öffne den Link über das Menü dieses Browsers in deinem normalen Browser und wähle dann In Aletheia öffnen.",
+    "openInApp": "In Aletheia öffnen",
+    "homeScreenQuestion": "Nutzt du Aletheia vom Home-Bildschirm?",
+    "homeScreenBody": "Das iPhone kann Links nicht direkt in Home-Bildschirm-Apps öffnen. Nimm hier mit demselben Konto an und öffne deine App erneut zum Synchronisieren. Oder kopiere den Link und wähle Einladungslink einfügen im Beratungskreis der App.",
+    "copyLink": "Einladungslink kopieren",
+    "linkCopied": "Link kopiert",
+    "copyFailed": "Kopieren nicht verfügbar. Wähle diesen Link aus und kopiere ihn:",
+    "pasteInvite": "Einladungslink einfügen",
+    "pastePrompt": "Füge den erhaltenen Einladungslink ein",
+    "pasteInvalidTitle": "Das ist kein Aletheia-Einladungslink",
+    "pasteInvalidBody": "Kopiere den vollständigen Link aus der erhaltenen Nachricht und versuche es erneut."
+  },
+  "messageReceipts": {
+    "sending": "Wird gesendet",
+    "sent": "Gesendet",
+    "delivered": "Zugestellt",
+    "read": "Gelesen",
+    "failed": "Nicht bestätigt",
+    "retry": "Erneut versuchen",
+    "empty": "Noch keine privaten Nachrichten.",
+    "syncFailed": "Aktualisierungen nicht verfügbar. Deine Nachrichten bleiben hier; verbinde dich erneut zum Aktualisieren."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Paulus stellt gute Werke hinter Gottes rettende Gnade, nicht davor. Der Sinn des Lebens ist nicht, deine Daseinsberechtigung zu beweisen: Du bist Gottes Werk und eingeladen, Gutes zu tun, das seine Fürsorge widerspiegelt.",
     "faithfulnessConnection": "Micha beschreibt ein treues Leben als Recht tun, Barmherzigkeit lieben und demütig mit Gott gehen. Das gibt der Sinnfrage eine alltägliche Gestalt: Wie du Menschen behandelst und wessen Führung du folgst, zählt mehr als eine beeindruckende Lebensgeschichte.",

@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Ci gaba a manhajar Aletheia",
+    "body": "Buɗe wannan gayyata a manhajar ko ka karɓe ta a nan. Za ta daidaita da asusunka a kowane hali.",
+    "acceptedBody": "An karɓa kuma an adana a asusunka. Buɗe manhajar don ci gaba.",
+    "fallbackBody": "Manhajar ba ta buɗe ba. Za ka iya karɓa a nan bayan shiga da asusu ɗaya.",
+    "inAppBrowserBody": "Yi amfani da menu na wannan burauzar don buɗe mahaɗin a burauzarka ta yau da kullum, sannan zaɓi Buɗe a Aletheia.",
+    "openInApp": "Buɗe a Aletheia",
+    "homeScreenQuestion": "Kana amfani da Aletheia daga allon gida?",
+    "homeScreenBody": "iPhone ba ya buɗe mahaɗai kai tsaye a manhajojin allon gida. Karɓa a nan da asusu ɗaya, sannan sake buɗe manhajar don daidaitawa. Ko kwafi mahaɗin ka zaɓi Manna mahaɗin gayyata a da'irar shawara ta manhajar.",
+    "copyLink": "Kwafi mahaɗin gayyata",
+    "linkCopied": "An kwafi mahaɗin",
+    "copyFailed": "Ba a iya kwafi ba. Zaɓi wannan mahaɗin ka kwafe shi:",
+    "pasteInvite": "Manna mahaɗin gayyata",
+    "pastePrompt": "Manna mahaɗin gayyatar da ka karɓa",
+    "pasteInvalidTitle": "Wannan ba mahaɗin gayyatar Aletheia ba ne",
+    "pasteInvalidBody": "Kwafi cikakken mahaɗin daga saƙon da ka karɓa, sannan sake gwadawa."
+  },
+  "messageReceipts": {
+    "sending": "Ana aikawa",
+    "sent": "An aika",
+    "delivered": "An isar",
+    "read": "An karanta",
+    "failed": "Ba a tabbatar ba",
+    "retry": "Sake gwadawa",
+    "empty": "Babu saƙonnin sirri tukuna.",
+    "syncFailed": "Ba a iya sabuntawa ba. Saƙonninka suna nan; sake haɗawa don sabuntawa."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Bulus ya sanya ayyukan kirki bayan alherin ceton Allah, ba kafin shi ba. Manufar rayuwa ba ita ce tabbatar da cewa ka cancanci kasancewa da rai ba: kai aikin hannun Allah ne, an gayyace ka ka yi alherin da ke nuna kulawarsa.",
     "faithfulnessConnection": "Mika ya bayyana rayuwa mai aminci da yin adalci, ƙaunar jinƙai da tafiya cikin tawali'u tare da Allah. Wannan ya ba ma'anar rayuwa siffar yau da kullum: yadda kake mu'amala da mutane da jagorancin da kake bi sun fi labarin rayuwa mai ban sha'awa muhimmanci.",

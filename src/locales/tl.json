@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Magpatuloy sa Aletheia app",
+    "body": "Buksan ang imbitasyong ito sa app o tanggapin dito. Magsi-sync ito sa iyong account sa alinmang paraan.",
+    "acceptedBody": "Tinanggap at na-save sa iyong account. Buksan ang app para magpatuloy.",
+    "fallbackBody": "Hindi bumukas ang app. Maaari mong tanggapin dito kapag naka-sign in sa parehong account.",
+    "inAppBrowserBody": "Gamitin ang menu ng browser na ito para buksan ang link sa karaniwan mong browser, pagkatapos piliin ang Buksan sa Aletheia.",
+    "openInApp": "Buksan sa Aletheia",
+    "homeScreenQuestion": "Ginagamit mo ang Aletheia mula sa Home Screen?",
+    "homeScreenBody": "Hindi direktang nabubuksan ng iPhone ang mga link sa mga Home Screen app. Tanggapin dito gamit ang parehong account, pagkatapos buksang muli ang app para mag-sync. O kopyahin ang link at piliin ang I-paste ang link ng imbitasyon sa lupon ng payo ng app.",
+    "copyLink": "Kopyahin ang link ng imbitasyon",
+    "linkCopied": "Nakopya ang link",
+    "copyFailed": "Hindi makopya. Piliin at kopyahin ang link na ito:",
+    "pasteInvite": "I-paste ang link ng imbitasyon",
+    "pastePrompt": "I-paste ang link ng imbitasyong natanggap mo",
+    "pasteInvalidTitle": "Hindi ito link ng imbitasyon ng Aletheia",
+    "pasteInvalidBody": "Kopyahin ang buong link mula sa mensaheng natanggap mo, pagkatapos subukang muli."
+  },
+  "messageReceipts": {
+    "sending": "Ipinapadala",
+    "sent": "Naipadala",
+    "delivered": "Naihatid",
+    "read": "Nabasa",
+    "failed": "Hindi pa kumpirmado",
+    "retry": "Subukang muli",
+    "empty": "Wala pang pribadong mensahe.",
+    "syncFailed": "Hindi available ang mga update. Narito pa rin ang iyong mga mensahe; kumonekta muli para mag-refresh."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Inilalagay ni Pablo ang mabubuting gawa pagkatapos ng nagliligtas na biyaya ng Diyos, hindi bago nito. Ang layunin ng buhay ay hindi patunayang karapat-dapat kang umiral: ikaw ay likha ng Diyos, inaanyayahang gumawa ng kabutihang nagpapakita ng kanyang pag-aalaga.",
     "faithfulnessConnection": "Inilalarawan ni Mikas ang tapat na buhay bilang paggawa ng katarungan, pagmamahal sa awa, at mapagpakumbabang paglakad kasama ang Diyos. Binibigyan nito ng pang-araw-araw na anyo ang kahulugan ng buhay: mas mahalaga ang pakikitungo mo sa mga tao at ang gabay na sinusunod mo kaysa sa isang kahanga-hangang kuwento ng buhay.",

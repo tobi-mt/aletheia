@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-
-const APP_SCHEME = "com.tobi.aletheia.app";
+import { inviteAppSchemeUrl, inviteWebUrl } from "@/lib/invite-links";
 
 export function createChallengeInviteToken() {
   return randomBytes(32).toString("base64url");
@@ -15,9 +14,9 @@ export function challengeInviteUrl(token: string, requestUrl?: string) {
   const requestOrigin = requestUrl ? new URL(requestUrl).origin : null;
   const requestBase = requestOrigin && requestOrigin !== "null" ? requestOrigin : null;
   const base = (configuredBase || requestBase || "http://localhost:3000").replace(/\/$/, "");
-  return `${base}/?challengeInvite=${encodeURIComponent(token)}`;
+  return inviteWebUrl("challenge", token, base);
 }
 
 export function challengeInviteAppUrl(token: string) {
-  return `${APP_SCHEME}://invite?challengeInvite=${encodeURIComponent(token)}`;
+  return inviteAppSchemeUrl("challenge", token);
 }

@@ -3,11 +3,15 @@ import { PWA_START_URL } from "@/lib/build-version";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Aletheia",
     short_name: "Aletheia",
     start_url: PWA_START_URL,
     scope: "/",
     display: "standalone",
+    launch_handler: {
+      client_mode: ["focus-existing", "auto"],
+    },
     background_color: "#eef2ef",
     theme_color: "#eef2ef",
     orientation: "any",

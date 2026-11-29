@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Continuer dans l'app Aletheia",
+    "body": "Ouvrez cette invitation dans l'app ou acceptez-la ici. Elle se synchronise avec votre compte dans les deux cas.",
+    "acceptedBody": "Acceptée et enregistrée dans votre compte. Ouvrez l'app pour continuer.",
+    "fallbackBody": "L'app ne s'est pas ouverte. Vous pouvez accepter ici en vous connectant au même compte.",
+    "inAppBrowserBody": "Utilisez le menu de ce navigateur pour ouvrir le lien dans votre navigateur habituel, puis choisissez Ouvrir dans Aletheia.",
+    "openInApp": "Ouvrir dans Aletheia",
+    "homeScreenQuestion": "Vous utilisez Aletheia depuis l'écran d'accueil ?",
+    "homeScreenBody": "L'iPhone ne peut pas ouvrir les liens directement dans les apps de l'écran d'accueil. Acceptez ici avec le même compte, puis rouvrez votre app pour synchroniser. Ou copiez ce lien et choisissez Coller un lien d'invitation dans le cercle de conseil de l'app.",
+    "copyLink": "Copier le lien d'invitation",
+    "linkCopied": "Lien copié",
+    "copyFailed": "Copie indisponible. Sélectionnez et copiez ce lien :",
+    "pasteInvite": "Coller un lien d'invitation",
+    "pastePrompt": "Collez le lien d'invitation reçu",
+    "pasteInvalidTitle": "Ce n'est pas un lien d'invitation Aletheia",
+    "pasteInvalidBody": "Copiez le lien complet du message reçu, puis réessayez."
+  },
+  "messageReceipts": {
+    "sending": "Envoi en cours",
+    "sent": "Envoyé",
+    "delivered": "Remis",
+    "read": "Lu",
+    "failed": "Non confirmé",
+    "retry": "Réessayer",
+    "empty": "Aucun message privé pour le moment.",
+    "syncFailed": "Mises à jour indisponibles. Vos messages restent ici ; reconnectez-vous pour actualiser."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Paul place les bonnes œuvres après la grâce salvatrice de Dieu, et non avant. Le but de la vie n'est pas de prouver que tu mérites d'exister : tu es l'œuvre de Dieu, invité à faire le bien qui reflète son attention.",
     "faithfulnessConnection": "Michée décrit la vie fidèle comme la pratique de la justice, l'amour de la miséricorde et une marche humble avec Dieu. Cela donne au sens de la vie une forme quotidienne : ta manière de traiter les autres et le guide que tu suis comptent davantage qu'un parcours impressionnant.",

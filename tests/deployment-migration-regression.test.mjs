@@ -7,16 +7,27 @@ const migration = readFileSync(new URL("../migrations/2026-10-10_add_journal_mes
 const analyticsMigration = readFileSync(new URL("../migrations/2026-11-26_add_analytics_events_metadata.sql", import.meta.url), "utf8");
 const formationMigration = readFileSync(new URL("../migrations/2026-11-27_add_formation_enrollments.sql", import.meta.url), "utf8");
 const scriptureStudyMigration = readFileSync(new URL("../migrations/2026-11-27_add_scripture_notes_and_highlights.sql", import.meta.url), "utf8");
+const counselReceiptsMigration = readFileSync(new URL("../migrations/2026-12-01_add_counsel_message_receipts.sql", import.meta.url), "utf8");
 const db = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
 const runner = readFileSync(new URL("../scripts/migrate-push-subscriptions-last-verified-at.mjs", import.meta.url), "utf8");
 
 test("production start applies compatibility migrations before Next starts", () => {
-  assert.equal(packageJson.scripts.prestart, "npm run db:migrate:analytics-events-metadata && npm run db:migrate:journal-messages && npm run db:migrate:formation-enrollments && npm run db:migrate:scripture-study");
+  assert.equal(packageJson.scripts.prestart, "npm run db:migrate:analytics-events-metadata && npm run db:migrate:journal-messages && npm run db:migrate:formation-enrollments && npm run db:migrate:scripture-study && npm run db:migrate:counsel-message-receipts");
+  assert.match(packageJson.scripts["db:migrate:counsel-message-receipts"], /2026-12-01_add_counsel_message_receipts\.sql/);
   assert.match(packageJson.scripts["db:migrate:scripture-study"], /2026-11-27_add_scripture_notes_and_highlights\.sql/);
   assert.match(packageJson.scripts["db:migrate:formation-enrollments"], /2026-11-27_add_formation_enrollments\.sql/);
   assert.match(packageJson.scripts["db:migrate:analytics-events-metadata"], /2026-11-26_add_analytics_events_metadata\.sql/);
   assert.match(packageJson.scripts["db:migrate:journal-messages"], /2026-10-10_add_journal_messages\.sql/);
   assert.equal(packageJson.scripts.start, "next start");
+});
+
+test("counsel receipt migration is additive and safe before the table exists", () => {
+  assert.match(counselReceiptsMigration, /to_regclass\('public\.counsel_comments'\) IS NOT NULL/);
+  for (const column of ["client_message_id", "sender_user_id", "delivered_at", "read_at"]) {
+    assert.match(counselReceiptsMigration, new RegExp(`ADD COLUMN IF NOT EXISTS ${column}`));
+  }
+  assert.match(counselReceiptsMigration, /CREATE UNIQUE INDEX IF NOT EXISTS counsel_comments_client_message_idx/);
+  assert.doesNotMatch(counselReceiptsMigration, /DROP\s|DELETE\s|TRUNCATE\s/i);
 });
 
 test("legacy analytics tables are repaired before metadata queries run", () => {

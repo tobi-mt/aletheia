@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Gaa n'ihu na ngwa Aletheia",
+    "body": "Mepee òkù a na ngwa ma ọ bụ nabata ya ebe a. Ọ ga-emekọrịta na akaụntụ gị n'ụzọ abụọ ahụ.",
+    "acceptedBody": "Anabatala ya ma chekwaa ya na akaụntụ gị. Mepee ngwa ka ị gaa n'ihu.",
+    "fallbackBody": "Ngwa emegheghị. Ị nwere ike ịnabata ebe a mgbe ị banyere na otu akaụntụ ahụ.",
+    "inAppBrowserBody": "Jiri menu nke nchọgharị a mepee njikọ na nchọgharị gị na-emebu, wee họrọ Mepee na Aletheia.",
+    "openInApp": "Mepee na Aletheia",
+    "homeScreenQuestion": "Ị na-eji Aletheia site na ihuenyo ụlọ?",
+    "homeScreenBody": "iPhone enweghị ike imepe njikọ ozugbo na ngwa ihuenyo ụlọ. Nabata ebe a na otu akaụntụ ahụ, wee mepee ngwa ọzọ ka ọ mekọrịta. Ma ọ bụ detuo njikọ a ma họrọ Tapawa njikọ òkù na gburugburu ndụmọdụ nke ngwa.",
+    "copyLink": "Detuo njikọ òkù",
+    "linkCopied": "Edepụtala njikọ",
+    "copyFailed": "Enweghị ike idetuo. Họrọ njikọ a ma detuo ya:",
+    "pasteInvite": "Tapawa njikọ òkù",
+    "pastePrompt": "Tapawa njikọ òkù ị natara",
+    "pasteInvalidTitle": "Nke a abụghị njikọ òkù Aletheia",
+    "pasteInvalidBody": "Detuo njikọ zuru ezu site na ozi ị natara, wee nwaa ọzọ."
+  },
+  "messageReceipts": {
+    "sending": "A na-eziga",
+    "sent": "Ezigala",
+    "delivered": "Erutela",
+    "read": "Agụọla",
+    "failed": "Ekwenyebeghị",
+    "retry": "Nwaa ọzọ",
+    "empty": "Enweghị ozi nzuzo ugbu a.",
+    "syncFailed": "Mmelite adịghị ugbu a. Ozi gị ka dị ebe a; jikọọ ọzọ ka ị nweta mmelite."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Pọl tinyere ọrụ ọma mgbe amara nzọpụta Chineke gasịrị, ọ bụghị tupu ya. Nzube ndụ abụghị igosi na i kwesịrị ịdị ndụ: ị bụ ọrụ aka Chineke, ọ na-akpọkwa gị ka i mee ihe ọma na-egosipụta nlekọta ya.",
     "faithfulnessConnection": "Maịka kọwara ndụ kwesịrị ntụkwasị obi dịka ime ikpe ziri ezi, ịhụ ebere n'anya na iso Chineke na-eje ije n'ịdị umeala n'obi. Nke a na-enye nzube ndụ ọdịdị kwa ụbọchị: otú i si emeso ndị mmadụ na onye na-edu gị dị mkpa karịa akụkọ ndụ na-adọrọ mmasị.",

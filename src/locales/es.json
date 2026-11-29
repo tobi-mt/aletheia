@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Continúa en la app Aletheia",
+    "body": "Abre esta invitación en la app o acéptala aquí. Se sincroniza con tu cuenta en ambos casos.",
+    "acceptedBody": "Aceptada y guardada en tu cuenta. Abre la app para continuar.",
+    "fallbackBody": "La app no se abrió. Puedes aceptar aquí iniciando sesión con la misma cuenta.",
+    "inAppBrowserBody": "Usa el menú de este navegador para abrir el enlace en tu navegador habitual y elige Abrir en Aletheia.",
+    "openInApp": "Abrir en Aletheia",
+    "homeScreenQuestion": "¿Usas Aletheia desde la pantalla de inicio?",
+    "homeScreenBody": "El iPhone no abre enlaces directamente en apps de la pantalla de inicio. Acepta aquí con la misma cuenta y vuelve a abrir tu app para sincronizar. O copia el enlace y elige Pegar enlace de invitación en el círculo de consejo de la app.",
+    "copyLink": "Copiar enlace de invitación",
+    "linkCopied": "Enlace copiado",
+    "copyFailed": "No se pudo copiar. Selecciona y copia este enlace:",
+    "pasteInvite": "Pegar enlace de invitación",
+    "pastePrompt": "Pega el enlace de invitación que recibiste",
+    "pasteInvalidTitle": "No es un enlace de invitación de Aletheia",
+    "pasteInvalidBody": "Copia el enlace completo del mensaje que recibiste e inténtalo de nuevo."
+  },
+  "messageReceipts": {
+    "sending": "Enviando",
+    "sent": "Enviado",
+    "delivered": "Entregado",
+    "read": "Leído",
+    "failed": "Sin confirmar",
+    "retry": "Reintentar",
+    "empty": "Aún no hay mensajes privados.",
+    "syncFailed": "Actualizaciones no disponibles. Tus mensajes siguen aquí; vuelve a conectarte para actualizar."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Pablo sitúa las buenas obras después de la gracia salvadora de Dios, no antes. El propósito de la vida no es demostrar que mereces existir: eres obra de Dios, llamado a hacer el bien que refleja su cuidado.",
     "faithfulnessConnection": "Miqueas describe la vida fiel como practicar la justicia, amar la misericordia y caminar humildemente con Dios. Eso da una forma cotidiana a la pregunta por el sentido de la vida: cómo tratas a las personas y qué guía sigues importa más que una historia impresionante.",

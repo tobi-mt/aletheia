@@ -2,6 +2,14 @@
 
 ## Executive Summary
 
+Invite/private-message update: native invite association configuration, mobile
+browser handoff, PWA launch-queue handling, paste-invite entry, resume refresh,
+optimistic private counsel messages, idempotent retries and delivery/read
+checkmarks are implemented. See [implementation and release plan](INVITE_AND_MESSAGING_PLAN.md).
+Store rebuilds, Apple capability/provisioning, staging migration and physical-device
+verification remain release gates. Formation-circle nudge receipts and a durable
+offline message outbox are not included in this update.
+
 This document compares **what is documented in FEATURES.md** with **what is implemented**. The September re-audit corrected stale June findings: Gratitude Lens, formation milestones, and PWA update recovery are implemented. Remaining work is primarily architecture, end-to-end verification, counsel check-ins, and release confidence rather than missing core product surfaces.
 
 ---

@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Continuar no app Aletheia",
+    "body": "Abra este convite no app ou aceite aqui. Ele sincroniza com sua conta em ambos os casos.",
+    "acceptedBody": "Aceito e salvo na sua conta. Abra o app para continuar.",
+    "fallbackBody": "O app não abriu. Você pode aceitar aqui entrando com a mesma conta.",
+    "inAppBrowserBody": "Use o menu deste navegador para abrir o link no seu navegador habitual e escolha Abrir no Aletheia.",
+    "openInApp": "Abrir no Aletheia",
+    "homeScreenQuestion": "Usa o Aletheia pela tela inicial?",
+    "homeScreenBody": "O iPhone não abre links diretamente em apps da tela inicial. Aceite aqui com a mesma conta e reabra seu app para sincronizar. Ou copie o link e escolha Colar link de convite no círculo de conselho do app.",
+    "copyLink": "Copiar link de convite",
+    "linkCopied": "Link copiado",
+    "copyFailed": "Não foi possível copiar. Selecione e copie este link:",
+    "pasteInvite": "Colar link de convite",
+    "pastePrompt": "Cole o link de convite que recebeu",
+    "pasteInvalidTitle": "Este não é um link de convite do Aletheia",
+    "pasteInvalidBody": "Copie o link completo da mensagem recebida e tente novamente."
+  },
+  "messageReceipts": {
+    "sending": "Enviando",
+    "sent": "Enviado",
+    "delivered": "Entregue",
+    "read": "Lido",
+    "failed": "Não confirmado",
+    "retry": "Tentar novamente",
+    "empty": "Ainda não há mensagens privadas.",
+    "syncFailed": "Atualizações indisponíveis. Suas mensagens continuam aqui; reconecte-se para atualizar."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Paulo coloca as boas obras depois da graça salvadora de Deus, não antes. O propósito da vida não é provar que você merece existir: você é obra de Deus, convidado a fazer o bem que reflete o cuidado dele.",
     "faithfulnessConnection": "Miqueias descreve a vida fiel como praticar a justiça, amar a misericórdia e caminhar humildemente com Deus. Isso dá uma forma cotidiana ao sentido da vida: como você trata as pessoas e a orientação que segue importam mais do que uma história impressionante.",

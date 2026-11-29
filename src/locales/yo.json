@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Tẹ̀síwájú nínú ohun èlò Aletheia",
+    "body": "Ṣí ìpè yìí nínú ohun èlò tàbí gba a níbí. Yóò bá àkọọ́lẹ̀ rẹ mu ní ọ̀nà méjèèjì.",
+    "acceptedBody": "A ti gbà á, a sì ti fi í pamọ́ sínú àkọọ́lẹ̀ rẹ. Ṣí ohun èlò láti tẹ̀síwájú.",
+    "fallbackBody": "Ohun èlò kò ṣí. O lè gba ìpè níbí lẹ́yìn tí o bá wọlé pẹ̀lú àkọọ́lẹ̀ kan náà.",
+    "inAppBrowserBody": "Lo àtòjọ aṣàyàn aṣàwákiri yìí láti ṣí ìjápọ̀ náà nínú aṣàwákiri rẹ déédéé, lẹ́yìn náà yan Ṣí nínú Aletheia.",
+    "openInApp": "Ṣí nínú Aletheia",
+    "homeScreenQuestion": "Ṣé o ń lo Aletheia láti ojú ìbẹ̀rẹ̀?",
+    "homeScreenBody": "iPhone kò lè ṣí ìjápọ̀ taara nínú àwọn ohun èlò ojú ìbẹ̀rẹ̀. Gba ìpè níbí pẹ̀lú àkọọ́lẹ̀ kan náà, lẹ́yìn náà tún ṣí ohun èlò rẹ láti mú wọn bá ara wọn mu. Tàbí da ìjápọ̀ náà kọ, kí o yan Lẹ ìjápọ̀ ìpè nínú ẹgbẹ́ ìmọ̀ràn ohun èlò.",
+    "copyLink": "Da ìjápọ̀ ìpè kọ",
+    "linkCopied": "A ti da ìjápọ̀ kọ",
+    "copyFailed": "A kò lè da a kọ. Yan ìjápọ̀ yìí, kí o sì da a kọ:",
+    "pasteInvite": "Lẹ ìjápọ̀ ìpè",
+    "pastePrompt": "Lẹ ìjápọ̀ ìpè tí o gbà",
+    "pasteInvalidTitle": "Èyí kì í ṣe ìjápọ̀ ìpè Aletheia",
+    "pasteInvalidBody": "Da gbogbo ìjápọ̀ kọ láti inú ìfiránṣẹ́ tí o gbà, kí o sì tún gbìyànjú."
+  },
+  "messageReceipts": {
+    "sending": "Ń firánṣẹ́",
+    "sent": "A ti firánṣẹ́",
+    "delivered": "Ó ti dé",
+    "read": "A ti kà á",
+    "failed": "A kò tíì jẹ́rìí sí i",
+    "retry": "Tún gbìyànjú",
+    "empty": "Kò tíì sí ìfiránṣẹ́ àṣírí.",
+    "syncFailed": "Ìmúdójúìwọ̀n kò sí. Ìfiránṣẹ́ rẹ ṣì wà níbí; tún sopọ̀ láti ṣe ìmúdójúìwọ̀n."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Pọ́ọ̀lù fi iṣẹ́ rere sí lẹ́yìn oore-ọ̀fẹ́ ìgbàlà Ọlọ́run, kì í ṣe ṣáájú rẹ̀. Ète ìgbésí ayé kì í ṣe láti fi ẹ̀rí hàn pé o yẹ láti wà láàyè: iṣẹ́ ọwọ́ Ọlọ́run ni ọ́, ó sì pè ọ́ láti ṣe rere tí ń fi ìtọ́jú rẹ̀ hàn.",
     "faithfulnessConnection": "Míkà ṣàpèjúwe ìgbésí ayé olóòtítọ́ gẹ́gẹ́ bí ṣíṣe ìdájọ́ òdodo, nínífẹ̀ẹ́ àánú àti rírìn pẹ̀lú Ọlọ́run ní ìrẹ̀lẹ̀. Èyí fún ìbéèrè ìtumọ̀ ayé ní àpẹẹrẹ ojoojúmọ́: bí o ṣe ń bá ènìyàn lò àti ìtọ́sọ́nà tí o ń tẹ̀lé ṣe pàtàkì ju ìtàn ayé tó ń fa ìyìn lọ.",

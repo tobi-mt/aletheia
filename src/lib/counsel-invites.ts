@@ -9,7 +9,22 @@ export function hashCounselInviteToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function ensureCounselInviteAcceptanceSchema() {
+let counselSchemaReady: Promise<void> | null = null;
+
+// DDL (especially ALTER TABLE) takes exclusive locks, so run it once per server
+// instance instead of on every counsel request. A failure resets the memo so the
+// next request retries.
+export function ensureCounselInviteAcceptanceSchema() {
+  if (!counselSchemaReady) {
+    counselSchemaReady = applyCounselInviteAcceptanceSchema().catch((error) => {
+      counselSchemaReady = null;
+      throw error;
+    });
+  }
+  return counselSchemaReady;
+}
+
+async function applyCounselInviteAcceptanceSchema() {
   await run(`
     CREATE TABLE IF NOT EXISTS counsel_invite_acceptances (
       id TEXT PRIMARY KEY,
@@ -28,5 +43,11 @@ export async function ensureCounselInviteAcceptanceSchema() {
     CREATE INDEX IF NOT EXISTS counsel_invite_acceptances_recipient_idx ON counsel_invite_acceptances(recipient_user_id, accepted_at DESC);
     ALTER TABLE counsel_comments ADD COLUMN IF NOT EXISTS acceptance_id TEXT;
     CREATE INDEX IF NOT EXISTS counsel_comments_acceptance_idx ON counsel_comments(acceptance_id, created_at DESC);
+    ALTER TABLE counsel_comments ADD COLUMN IF NOT EXISTS client_message_id TEXT;
+    ALTER TABLE counsel_comments ADD COLUMN IF NOT EXISTS sender_user_id TEXT;
+    ALTER TABLE counsel_comments ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+    ALTER TABLE counsel_comments ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+    CREATE UNIQUE INDEX IF NOT EXISTS counsel_comments_client_message_idx ON counsel_comments(contact_id, decision_id, sender_user_id, client_message_id) WHERE client_message_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS counsel_comments_thread_idx ON counsel_comments(contact_id, decision_id, created_at);
   `);
 }

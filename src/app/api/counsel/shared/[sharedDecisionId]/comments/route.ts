@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { apiError } from "@/lib/api-errors";
 import { ensureCounselInviteAcceptanceSchema } from "@/lib/counsel-invites";
 import { many, one, run } from "@/lib/db";
 import { sendCounselCommentNotifications } from "@/lib/notifications";
+import { normalizeClientMessageId, runAfterResponse, saveCounselMessage, type DeferTask } from "@/lib/counsel-messages";
 import { isObjectionableUserContent } from "@/lib/user-content-safety";
 
 type Params = { params: Promise<{ sharedDecisionId: string }> };
@@ -27,6 +28,8 @@ export type SharedDecisionCommentRouteDeps = {
   sendCounselCommentNotifications: typeof sendCounselCommentNotifications;
   now: () => Date;
   randomUUID: () => string;
+  /** Schedules work after the response is sent; omitted in tests so work runs inline. */
+  defer?: DeferTask;
 };
 
 export const sharedDecisionCommentRouteDeps: SharedDecisionCommentRouteDeps = {
@@ -38,6 +41,7 @@ export const sharedDecisionCommentRouteDeps: SharedDecisionCommentRouteDeps = {
   sendCounselCommentNotifications,
   now: () => new Date(),
   randomUUID: () => crypto.randomUUID(),
+  defer: (task) => after(task),
 };
 
 export async function postSharedDecisionComment(
@@ -63,7 +67,10 @@ export async function postSharedDecisionComment(
     return apiError(404, "not_found", "Shared decision not found.");
   }
 
-  const body = (await request.json()) as { body?: string };
+  const body = (await request.json()) as { body?: string; clientMessageId?: unknown };
+  if (body.clientMessageId !== undefined && !normalizeClientMessageId(body.clientMessageId)) {
+    return apiError(400, "invalid_input", "Invalid message identifier.");
+  }
   const message = body.body?.trim().slice(0, 1200);
   if (!message) {
     return apiError(400, "invalid_input", "A message is required.");
@@ -73,46 +80,42 @@ export async function postSharedDecisionComment(
   }
 
   const now = deps.now().toISOString();
-  const id = deps.randomUUID();
-  await deps.run(
-    "INSERT INTO counsel_comments (id, contact_id, decision_id, body, acceptance_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    id,
-    sharedDecision.contact_id,
-    sharedDecision.decision_id,
-    message,
-    null,
-    now
-  );
-
-  const recipients = await deps.many<RecipientRow>(
-    `SELECT recipient_user_id
-     FROM counsel_invite_acceptances
-     WHERE contact_id = ?
-       AND recipient_user_id IS NOT NULL
-     ORDER BY created_at DESC`,
-    sharedDecision.contact_id
-  );
-
-  await deps.sendCounselCommentNotifications({
-    notificationId: id,
-    sharedDecisionId: sharedDecision.id,
+  const { comment, duplicate } = await saveCounselMessage(deps, {
+    id: deps.randomUUID(),
     contactId: sharedDecision.contact_id,
     decisionId: sharedDecision.decision_id,
-    senderUserId: user.id,
-    senderName: user.name ?? null,
     body: message,
-    targetUserIds: recipients.map((recipient) => recipient.recipient_user_id),
-    surface: "incoming",
-  }).catch(() => null);
-
-  return NextResponse.json({
-    comment: {
-      id,
-      body: message,
-      createdAt: now,
-      acceptanceId: null,
-    },
+    acceptanceId: null,
+    senderUserId: user.id,
+    clientMessageId: normalizeClientMessageId(body.clientMessageId),
+    createdAt: now,
   });
+
+  if (!duplicate) {
+    await runAfterResponse(deps.defer, async () => {
+      const recipients = await deps.many<RecipientRow>(
+        `SELECT recipient_user_id
+         FROM counsel_invite_acceptances
+         WHERE contact_id = ?
+           AND recipient_user_id IS NOT NULL
+         ORDER BY created_at DESC`,
+        sharedDecision.contact_id
+      );
+      await deps.sendCounselCommentNotifications({
+        notificationId: comment.id,
+        sharedDecisionId: sharedDecision.id,
+        contactId: sharedDecision.contact_id,
+        decisionId: sharedDecision.decision_id,
+        senderUserId: user.id,
+        senderName: user.name ?? null,
+        body: message,
+        targetUserIds: recipients.map((recipient) => recipient.recipient_user_id),
+        surface: "incoming",
+      });
+    });
+  }
+
+  return NextResponse.json({ comment });
 }
 
 export async function POST(request: Request, { params }: Params) {

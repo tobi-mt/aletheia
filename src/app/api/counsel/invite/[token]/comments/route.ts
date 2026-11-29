@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { apiError } from "@/lib/api-errors";
 import { ensureCounselInviteAcceptanceSchema, hashCounselInviteToken } from "@/lib/counsel-invites";
 import { one, run } from "@/lib/db";
 import { sendCounselCommentNotifications } from "@/lib/notifications";
+import { normalizeClientMessageId, runAfterResponse, saveCounselMessage, type DeferTask } from "@/lib/counsel-messages";
 import { isObjectionableUserContent } from "@/lib/user-content-safety";
 
 type Params = { params: Promise<{ token: string }> };
@@ -34,6 +35,8 @@ export type InviteCommentRouteDeps = {
   sendCounselCommentNotifications: typeof sendCounselCommentNotifications;
   now: () => Date;
   randomUUID: () => string;
+  /** Schedules work after the response is sent; omitted in tests so work runs inline. */
+  defer?: DeferTask;
 };
 
 export const inviteCommentRouteDeps: InviteCommentRouteDeps = {
@@ -44,6 +47,7 @@ export const inviteCommentRouteDeps: InviteCommentRouteDeps = {
   sendCounselCommentNotifications,
   now: () => new Date(),
   randomUUID: () => crypto.randomUUID(),
+  defer: (task) => after(task),
 };
 
 export async function postInviteComment(
@@ -72,7 +76,10 @@ export async function postInviteComment(
     return apiError(403, "permission_denied", "This invite does not allow comments.");
   }
 
-  const body = (await request.json()) as { decisionId?: string; body?: string };
+  const body = (await request.json()) as { decisionId?: string; body?: string; clientMessageId?: unknown };
+  if (body.clientMessageId !== undefined && !normalizeClientMessageId(body.clientMessageId)) {
+    return apiError(400, "invalid_input", "Invalid message identifier.");
+  }
   const decisionId = body.decisionId?.trim();
   const comment = body.body?.trim().slice(0, 1200);
   if (!decisionId || !comment) {
@@ -98,39 +105,39 @@ export async function postInviteComment(
     contact.id,
     user.id
   );
+  if (!acceptance) {
+    return apiError(403, "permission_denied", "Accept the invite before commenting.");
+  }
 
   const now = deps.now().toISOString();
-  const id = deps.randomUUID();
-  await deps.run(
-    "INSERT INTO counsel_comments (id, contact_id, decision_id, body, acceptance_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    id,
-    contact.id,
-    decisionId,
-    comment,
-    acceptance?.id ?? null,
-    now
-  );
-
-  await deps.sendCounselCommentNotifications({
-    notificationId: id,
-    sharedDecisionId: shared.id,
+  const { comment: saved, duplicate } = await saveCounselMessage(deps, {
+    id: deps.randomUUID(),
     contactId: contact.id,
     decisionId,
-    senderUserId: user.id,
-    senderName: user.name ?? null,
     body: comment,
-    targetUserIds: [shared.user_id],
-    surface: "outgoing",
-  }).catch(() => null);
-
-  return NextResponse.json({
-    comment: {
-      id,
-      body: comment,
-      createdAt: now,
-      acceptanceId: acceptance?.id ?? null,
-    },
+    acceptanceId: acceptance.id,
+    senderUserId: user.id,
+    clientMessageId: normalizeClientMessageId(body.clientMessageId),
+    createdAt: now,
   });
+
+  if (!duplicate) {
+    await runAfterResponse(deps.defer, () =>
+      deps.sendCounselCommentNotifications({
+        notificationId: saved.id,
+        sharedDecisionId: shared.id,
+        contactId: contact.id,
+        decisionId,
+        senderUserId: user.id,
+        senderName: user.name ?? null,
+        body: comment,
+        targetUserIds: [shared.user_id],
+        surface: "outgoing",
+      })
+    );
+  }
+
+  return NextResponse.json({ comment: saved });
 }
 
 export async function POST(request: Request, { params }: Params) {

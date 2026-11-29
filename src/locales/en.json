@@ -1,4 +1,31 @@
 {
+  "inviteHandoff": {
+    "title": "Continue in the Aletheia app",
+    "body": "Open this invite in the app, or accept it here. It syncs to your account either way.",
+    "acceptedBody": "Accepted and saved to your account. Open the app to continue there.",
+    "fallbackBody": "The app didn't open. You can accept here while signed in with the same account.",
+    "inAppBrowserBody": "Use this browser's menu to open the link in your regular browser, then choose Open in Aletheia app.",
+    "openInApp": "Open in Aletheia app",
+    "homeScreenQuestion": "Using Aletheia from your Home Screen?",
+    "homeScreenBody": "iPhone cannot open links directly in Home Screen apps. Accept here with the same account, then reopen your Home Screen app to sync. Or copy this link and choose Paste invite link in the app's Counsel circle.",
+    "copyLink": "Copy invite link",
+    "linkCopied": "Link copied",
+    "copyFailed": "Copy unavailable. Select and copy this link:",
+    "pasteInvite": "Paste invite link",
+    "pastePrompt": "Paste the invite link you received",
+    "pasteInvalidTitle": "That isn't an Aletheia invite link",
+    "pasteInvalidBody": "Copy the full invite link from the message you received, then try again."
+  },
+  "messageReceipts": {
+    "sending": "Sending",
+    "sent": "Sent",
+    "delivered": "Delivered",
+    "read": "Read",
+    "failed": "Not confirmed",
+    "retry": "Retry",
+    "empty": "No private messages yet.",
+    "syncFailed": "Updates unavailable. Your messages are kept here; reconnect to refresh."
+  },
   "counselLifeMeaning": {
     "graceConnection": "Paul places good works after God's saving grace, not before it. Life's purpose is not to prove that you deserve to exist: you are God's workmanship, invited to do good that reflects his care.",
     "faithfulnessConnection": "Micah describes faithful life as doing justice, loving mercy, and walking humbly with God. That gives the question of life's meaning an everyday shape: how you treat people and whose guidance you follow matter more than an impressive life story.",
