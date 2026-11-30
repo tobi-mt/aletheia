@@ -11,6 +11,7 @@ import { accessibleAccentText } from "@/lib/themes";
 import { englishText, type UiText } from "@/components/surfaces/ui-copy";
 import { runtimeCopyFor } from "@/components/surfaces/runtime-panel-copy";
 import { journalDisplayTitle } from "@/lib/journal-title";
+import { composeQuoteCard, renderChallengeCard, renderGratitudePostcard, renderQuoteCard, scripturePassageText, type ChallengeCardContent, type QuoteCardContent, type ShareCardBrand, type ShareCardPalette } from "@/lib/share-cards";
 import {
   DisclosureIndicator,
   ModalCornerCloseButton,
@@ -561,6 +562,7 @@ const POST_SIGN_OUT_WELCOME_NAME_STORAGE_KEY = "aletheia_post_sign_out_welcome_n
 const AUTH_PROMPT_MIN_ENGAGEMENT_MS = 20_000;
 const AUTH_PROMPT_WEEKLY_LIMIT = 3;
 const FIRST_RUN_GATE_COMPLETE_STORAGE_KEY = "aletheia_first_run_gate_complete";
+const FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY = "aletheia_first_run_language_picked";
 const ONBOARDING_PROGRESS_STORAGE_KEY = "aletheia_onboarding_progress";
 const AUTH_PROMPT_FIRST_COOLDOWN_MS = 72 * 60 * 60 * 1000;
 const AUTH_PROMPT_REPEAT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -807,20 +809,6 @@ const DEFAULT_NOTIFICATION_TIMING: NotificationTiming = {
   preferredTimezone: DEFAULT_TIMEZONE,
   timezoneMode: "auto",
   deliveryStrategy: "morning",
-};
-
-const languageFlags: Partial<Record<LanguageCode, string>> = {
-  en: "🇺🇸",
-  es: "🇪🇸",
-  fr: "🇫🇷",
-  pt: "🇧🇷",
-  de: "🇩🇪",
-  yo: "🇳🇬",
-  ig: "🇳🇬",
-  ha: "🇳🇬",
-  tl: "🇵🇭",
-  ar: "🇸🇦",
-  hi: "🇮🇳",
 };
 
 type FocusIntentionKey =
@@ -1236,497 +1224,127 @@ async function imageFileToLocalDataUrl(file: File): Promise<string> {
   });
 }
 
-function drawWrappedCanvasText(
-  context: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number,
-  maxLines: number
-  ) {
-  const { lines, truncated } = measureWrappedCanvasText(context, text, maxWidth, maxLines);
-  lines.forEach((lineText, index) => {
-    const suffix = index === lines.length - 1 && truncated ? "..." : "";
-    context.fillText(`${lineText}${suffix}`, x, y + index * lineHeight);
-  });
-  return y + lines.length * lineHeight;
+const SHARE_CARD_LOGO_SRC = "/brand/aletheia-app-icon-192.png";
+
+function shareCardPalette(theme: ThemeColors): ShareCardPalette {
+  return {
+    background: theme.bgMain,
+    surface: theme.bgCard,
+    text: theme.textPrimary,
+    muted: theme.textSecondary,
+    accent: theme.accentGold,
+    accentText: theme.accentGold,
+    glow: theme.primary,
+  };
 }
 
-function measureWrappedCanvasText(
-  context: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines: number
-) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const nextLine = line ? `${line} ${word}` : word;
-    if (context.measureText(nextLine).width > maxWidth && line) {
-      lines.push(line);
-      line = word;
-      if (lines.length === maxLines) {
-        break;
-      }
-    } else {
-      line = nextLine;
+function shareCardBrand(tagline: string): ShareCardBrand {
+  return { name: "Aletheia", tagline, url: ALETHEIA_SHARE_URL, logoSrc: SHARE_CARD_LOGO_SRC };
+}
+
+async function createGratitudePostcardBlob(
+  entry: GratitudeEntry,
+  theme: ThemeColors,
+  copy: { label: string; invite: string; tagline: string; stickerLabel: (sticker: GratitudeSticker) => string },
+  locale: LanguageCode
+): Promise<Blob> {
+  const visual = normalizeGratitudeVisual(entry.visual);
+  const details = [
+    visual.showDate ? new Date(entry.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "",
+    visual.showPlace ? entry.place.trim() : "",
+  ].filter(Boolean).join(" · ");
+  try {
+    return await renderGratitudePostcard(
+      {
+        imageSrc: entry.imageDataUrl,
+        label: copy.label,
+        note: visual.showNote ? entry.note : undefined,
+        details,
+        invite: copy.invite,
+        stickers: [...visual.stickers.map(copy.stickerLabel), visual.emoji].filter(Boolean),
+        showSignature: visual.showSignature,
+        processPhoto: visual.filter === "none" ? undefined : (context, width, height) => {
+          const imageData = context.getImageData(0, 0, width, height);
+          applyGratitudeImageEffect(imageData.data, visual.filter);
+          context.putImageData(imageData, 0, 0);
+          context.fillStyle = GRATITUDE_FILTER_OVERLAY[visual.filter];
+          context.fillRect(0, 0, width, height);
+        },
+      },
+      { palette: shareCardPalette(theme), brand: shareCardBrand(copy.tagline), locale, rtl: languages[locale]?.direction === "rtl" }
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message === "Image failed to load") {
+      throw new Error(englishText.errors.gratitudeImageLoadFailed);
     }
+    throw new Error(englishText.errors.postcardExportFailed);
   }
-  if (line && lines.length < maxLines) {
-    lines.push(line);
-  }
-  const visibleText = lines.join(" ").replace(/\s+/g, " ").trim();
-  const originalText = words.join(" ").replace(/\s+/g, " ").trim();
-  return { lines: lines.slice(0, maxLines), truncated: visibleText.length < originalText.length };
 }
 
-function teasePostcardText(text: string, maxWords = 16) {
-  const words = cleanDisplayText(text).split(/\s+/).filter(Boolean);
-  if (!words.length) {
-    return "";
-  }
-  const teaser = words.slice(0, maxWords).join(" ");
-  return words.length > maxWords ? `${teaser}…` : teaser;
+function isUserCanceledShare(error: unknown) {
+  return error instanceof Error && error.name === "AbortError";
 }
 
-function drawGratitudeStickerChips(context: CanvasRenderingContext2D, visual: GratitudeVisualSettings) {
-  const items = [...visual.stickers.map((sticker) => GRATITUDE_STICKER_MARK[sticker]), visual.emoji].filter(Boolean).slice(0, 5);
-  if (!items.length) {
-    return;
+// Raw Error messages are English or browser text; map known copy back to its locale key, otherwise use the localized fallback.
+function localizedErrorBody(error: unknown, ts: (key: string, fallback?: string) => string, fallbackKey: string) {
+  if (error instanceof Error) {
+    const key = Object.entries(englishText.errors).find(([, value]) => value === error.message)?.[0];
+    if (key) return ts(`errors.${key}`);
   }
-  context.save();
-  context.font = "700 28px system-ui, sans-serif";
-  let x = 80;
-  const y = 902;
-  for (const item of items) {
-    const isWord = item.length > 2;
-    const width = Math.min(240, Math.max(isWord ? 154 : 76, context.measureText(item).width + 46));
-    if (x + width > 1120) {
-      break;
-    }
-    context.shadowColor = "rgba(0, 0, 0, 0.28)";
-    context.shadowBlur = 18;
-    context.shadowOffsetY = 8;
-    context.fillStyle = "rgba(13, 23, 20, 0.64)";
-    context.strokeStyle = "rgba(248, 245, 232, 0.32)";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.roundRect(x, y, width, 60, 22);
-    context.fill();
-    context.stroke();
-    context.shadowColor = "rgba(0, 0, 0, 0)";
-    context.fillStyle = "#f8f5e8";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(item, x + width / 2, y + 32);
-    x += width + 16;
-  }
-  context.restore();
+  return ts(fallbackKey);
 }
 
-function createGratitudePostcardBlob(entry: GratitudeEntry, theme: ThemeColors, label: string, inviteText: string, locale: string): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 1600;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      reject(new Error(englishText.errors.postcardPreparationFailed));
-      return;
-    }
-    const img = document.createElement("img");
-    img.onload = () => {
-      const render = (logo?: HTMLImageElement) => {
-      const visual = normalizeGratitudeVisual(entry.visual);
-      context.fillStyle = theme.bgMain;
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      const imageHeight = 1000;
-      const scale = Math.max(canvas.width / img.naturalWidth, imageHeight / img.naturalHeight);
-      const drawWidth = img.naturalWidth * scale;
-      const drawHeight = img.naturalHeight * scale;
-      context.drawImage(img, (canvas.width - drawWidth) / 2, (imageHeight - drawHeight) / 2, drawWidth, drawHeight);
-      if (visual.filter !== "none") {
-        const imageData = context.getImageData(0, 0, canvas.width, imageHeight);
-        applyGratitudeImageEffect(imageData.data, visual.filter);
-        context.putImageData(imageData, 0, 0);
-      }
-      if (visual.filter !== "none") {
-        context.fillStyle = GRATITUDE_FILTER_OVERLAY[visual.filter];
-        context.fillRect(0, 0, canvas.width, imageHeight);
-      }
-      const gradient = context.createLinearGradient(0, 680, 0, 1600);
-      gradient.addColorStop(0, "rgba(13, 23, 20, 0)");
-      gradient.addColorStop(0.38, "rgba(13, 23, 20, 0.72)");
-      gradient.addColorStop(1, "rgba(13, 23, 20, 0.96)");
-      context.fillStyle = gradient;
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      drawGratitudeStickerChips(context, visual);
-
-      if (logo && visual.showSignature) {
-        context.save();
-        context.beginPath();
-        context.roundRect(80, 1050, 74, 74, 14);
-        context.clip();
-        context.drawImage(logo, 80, 1050, 74, 74);
-        context.restore();
-      }
-      if (visual.showSignature) {
-        context.fillStyle = "#f8f5e8";
-        context.font = "700 46px Georgia, serif";
-        context.fillText("Aletheia", logo ? 176 : 80, 1110);
-        context.fillStyle = "rgba(248, 245, 232, 0.76)";
-        context.font = "400 26px system-ui, sans-serif";
-        context.fillText("Wisdom for stewards", logo ? 176 : 80, 1148);
-      }
-      context.fillStyle = theme.accentLight;
-      context.font = "700 30px system-ui, sans-serif";
-      context.fillText(label.toLocaleUpperCase(locale), 80, visual.showSignature ? 1210 : 1112);
-
-      let afterNoteY = visual.showSignature ? 1260 : 1162;
-      if (visual.showNote) {
-        context.fillStyle = "#f8f5e8";
-        context.font = "600 60px Georgia, serif";
-        afterNoteY = drawWrappedCanvasText(context, entry.note, 80, visual.showSignature ? 1300 : 1210, 1040, 76, visual.showSignature ? 4 : 5);
-      }
-
-      context.fillStyle = "rgba(248, 245, 232, 0.78)";
-      context.font = "400 30px system-ui, sans-serif";
-      const details = [
-        visual.showDate ? new Date(entry.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "",
-        visual.showPlace ? entry.place.trim() : "",
-      ].filter(Boolean).join(" · ");
-      if (details) {
-        drawWrappedCanvasText(context, details, 80, Math.min(afterNoteY + 46, visual.showSignature ? 1488 : 1520), 1040, 42, 2);
-      }
-
-      if (visual.showSignature) {
-        context.fillStyle = "rgba(248, 245, 232, 0.66)";
-        context.font = "500 24px system-ui, sans-serif";
-        drawWrappedCanvasText(context, inviteText, 80, 1536, 1040, 30, 2);
-      }
-      context.strokeStyle = theme.accentLight;
-      context.lineWidth = 4;
-      context.strokeRect(42, 42, canvas.width - 84, canvas.height - 84);
-      canvas.toBlob((blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error(englishText.errors.postcardExportFailed));
-        }
-      }, "image/png", 0.95);
-      };
-
-      const logo = document.createElement("img");
-      logo.onload = () => render(logo);
-      logo.onerror = () => render();
-      logo.src = "/brand/aletheia-app-icon-192.png";
-    };
-    img.onerror = () => reject(new Error(englishText.errors.gratitudeImageLoadFailed));
-    img.src = entry.imageDataUrl;
+function createWisdomPostcardBlob(payload: WisdomPostcardPayload, theme: ThemeColors, locale: LanguageCode, tagline: string): Promise<Blob> {
+  const options = {
+    palette: shareCardPalette(theme),
+    brand: shareCardBrand(tagline),
+    locale,
+    rtl: languages[locale]?.direction === "rtl",
+  };
+  const render = payload.kind === "challenge" && payload.challenge
+    ? renderChallengeCard(payload.challenge, options)
+    : renderQuoteCard(payload.quote ?? composeQuoteCard({
+      eyebrow: payload.eyebrow,
+      quote: cleanDisplayText(payload.title),
+      quoteStyle: "principle",
+      reflection: cleanDisplayText(payload.body),
+    }), options);
+  return render.catch(() => {
+    throw new Error(englishText.errors.wisdomCardExportFailed);
   });
 }
 
-function createWisdomPostcardBlob(payload: WisdomPostcardPayload, theme: ThemeColors, locale: string): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1200;
-    canvas.height = 1600;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      reject(new Error(englishText.errors.wisdomCardPreparationFailed));
-      return;
-    }
-
-    const render = (logo?: HTMLImageElement) => {
-      const isChallengeCard = payload.kind === "challenge";
-      const bg = context.createLinearGradient(0, 0, 1200, 1600);
-      if (isChallengeCard) {
-        bg.addColorStop(0, theme.bgMain);
-        bg.addColorStop(0.4, theme.bgCard);
-        bg.addColorStop(1, theme.primary);
-      } else {
-        bg.addColorStop(0, theme.bgMain);
-        bg.addColorStop(0.5, theme.bgCard);
-        bg.addColorStop(1, theme.bgCardElevated);
-      }
-      context.fillStyle = bg;
-      context.fillRect(0, 0, canvas.width, canvas.height);
-
-      const glow = context.createRadialGradient(isChallengeCard ? 960 : 1040, isChallengeCard ? 190 : 120, 40, isChallengeCard ? 960 : 1040, isChallengeCard ? 190 : 120, isChallengeCard ? 720 : 640);
-      glow.addColorStop(0, isChallengeCard ? `${theme.textOnPrimary}26` : `${theme.accentGold}55`);
-      glow.addColorStop(1, "rgba(255,255,255,0)");
-      context.fillStyle = glow;
-      context.fillRect(0, 0, canvas.width, canvas.height);
-
-      context.strokeStyle = theme.accentGold;
-      context.lineWidth = isChallengeCard ? 5 : 4;
-      context.strokeRect(54, 54, canvas.width - 108, canvas.height - 108);
-
-      if (isChallengeCard) {
-        context.fillStyle = `${theme.bgCardElevated}D2`;
-        context.beginPath();
-        context.roundRect(72, 72, 1056, 194, 34);
-        context.fill();
-        context.strokeStyle = `${theme.accentGold}66`;
-        context.lineWidth = 2;
-        context.stroke();
-      }
-
-      if (isChallengeCard) {
-        const logoX = 88;
-        const logoY = 92;
-        const logoSize = 100;
-        context.save();
-        context.shadowColor = "rgba(0,0,0,0.24)";
-        context.shadowBlur = 18;
-        context.shadowOffsetY = 8;
-        context.fillStyle = `${theme.bgMain}CC`;
-        context.beginPath();
-        context.roundRect(logoX, logoY, logoSize, logoSize, 28);
-        context.fill();
-        context.shadowColor = "rgba(0,0,0,0)";
-        context.strokeStyle = `${theme.accentGold}80`;
-        context.lineWidth = 2;
-        context.stroke();
-        if (logo) {
-          context.beginPath();
-          context.roundRect(logoX + 10, logoY + 10, logoSize - 20, logoSize - 20, 20);
-          context.clip();
-          context.drawImage(logo, logoX + 10, logoY + 10, logoSize - 20, logoSize - 20);
-        } else {
-          context.fillStyle = theme.accentGold;
-          context.font = "700 52px Georgia, serif";
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.fillText("A", logoX + logoSize / 2, logoY + logoSize / 2 + 1);
-          context.textAlign = "start";
-          context.textBaseline = "alphabetic";
-        }
-        context.restore();
-        context.fillStyle = theme.textPrimary;
-        context.font = "700 44px system-ui, sans-serif";
-        context.fillText("Aletheia", 208, 142);
-        context.fillStyle = theme.textSecondary;
-        context.font = "600 22px system-ui, sans-serif";
-        context.fillText("Wisdom for stewardship", 208, 176);
-      } else if (logo) {
-        context.save();
-        context.beginPath();
-        context.roundRect(86, 86, 92, 92, 18);
-        context.clip();
-        context.drawImage(logo, 86, 86, 92, 92);
-        context.restore();
-        context.fillStyle = theme.textPrimary;
-        context.font = "700 44px system-ui, sans-serif";
-        context.fillText("Aletheia", 206, 142);
-      } else {
-        context.fillStyle = theme.textPrimary;
-        context.font = "700 44px system-ui, sans-serif";
-        context.fillText("Aletheia", 86, 142);
-      }
-      if (isChallengeCard) {
-        context.fillStyle = theme.accentGold;
-        context.font = "700 22px system-ui, sans-serif";
-        const eyebrow = payload.eyebrow || payload.kind;
-        context.fillText(eyebrow.toLocaleUpperCase(locale), 86, 286);
-        if (payload.challengeMeta?.progressLabel) {
-          const pillX = 792;
-          const pillY = 218;
-          const pillW = 262;
-          const pillH = 54;
-          context.fillStyle = `${theme.primary}CC`;
-          context.beginPath();
-          context.roundRect(pillX, pillY, pillW, pillH, 22);
-          context.fill();
-          context.strokeStyle = `${theme.accentGold}66`;
-          context.lineWidth = 2;
-          context.stroke();
-          context.fillStyle = theme.textOnPrimary;
-          context.font = "700 22px system-ui, sans-serif";
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.fillText(payload.challengeMeta.progressLabel.toLocaleUpperCase(locale), pillX + pillW / 2, pillY + pillH / 2 + 1);
-          context.textAlign = "start";
-          context.textBaseline = "alphabetic";
-        }
-        const totalDays = payload.challengeMeta?.totalDays ?? 7;
-        const dayIndex = payload.challengeMeta?.day ?? 1;
-        const progressLeft = 86;
-        const progressTop = 330;
-        const progressWidth = 1028;
-        const progressHeight = 18;
-        context.fillStyle = `${theme.borderLight}AA`;
-        context.beginPath();
-        context.roundRect(progressLeft, progressTop, progressWidth, progressHeight, 999);
-        context.fill();
-        const progressRatio = Math.max(0.08, Math.min(1, dayIndex / Math.max(1, totalDays)));
-        const progressFill = context.createLinearGradient(progressLeft, 0, progressLeft + progressWidth, 0);
-        progressFill.addColorStop(0, theme.accentGold);
-        progressFill.addColorStop(0.65, theme.primary);
-        progressFill.addColorStop(1, `${theme.textOnPrimary}CC`);
-        context.fillStyle = progressFill;
-        context.beginPath();
-        context.roundRect(progressLeft, progressTop, progressWidth * progressRatio, progressHeight, 999);
-        context.fill();
-      } else {
-        context.fillStyle = theme.accentGold;
-        context.font = "700 30px system-ui, sans-serif";
-        const eyebrow = payload.eyebrow || payload.kind;
-        context.fillText(eyebrow.toLocaleUpperCase(locale), 86, 270);
-      }
-
-      context.fillStyle = theme.textPrimary;
-      context.font = isChallengeCard ? "700 64px system-ui, sans-serif" : "700 72px Georgia, serif";
-      const titleStartY = isChallengeCard ? 414 : 370;
-      const titleLineHeight = isChallengeCard ? 76 : 88;
-      const titleMaxLines = isChallengeCard ? 3 : 4;
-      const titleEndY = drawWrappedCanvasText(context, cleanDisplayText(payload.title), 86, titleStartY, 1028, titleLineHeight, titleMaxLines);
-
-      let bodyStartY = isChallengeCard ? Math.max(520, titleEndY + 24) : Math.max(payload.kind === "scripture" ? 610 : 650, titleEndY + 78);
-      if (payload.body.trim()) {
-        context.fillStyle = theme.textSecondary;
-        context.font = isChallengeCard ? "400 38px system-ui, sans-serif" : "400 42px system-ui, sans-serif";
-        bodyStartY = drawWrappedCanvasText(context, cleanDisplayText(payload.body), 86, bodyStartY, 1028, isChallengeCard ? 52 : 58, isChallengeCard ? 4 : 3) + (isChallengeCard ? 34 : 28);
-      }
-      if (isChallengeCard) {
-        const challengeSections = payload.sections ?? [];
-        const scriptureSection = challengeSections[0] ?? null;
-        const practiceSection = challengeSections[1] ?? null;
-        const noteSection = challengeSections[2] ?? null;
-        const panelLeft = 86;
-        const panelTop = Math.max(bodyStartY + 18, 640);
-        const panelWidth = 1028;
-        let panelBottom = panelTop + 760;
-
-        context.save();
-        context.shadowColor = "rgba(0,0,0,0.15)";
-        context.shadowBlur = 28;
-        context.shadowOffsetY = 14;
-        context.fillStyle = `${theme.bgCardElevated}D6`;
-        context.beginPath();
-        context.roundRect(panelLeft, panelTop, panelWidth, panelBottom - panelTop, 34);
-        context.fill();
-        context.restore();
-        context.strokeStyle = `${theme.borderLight}D8`;
-        context.lineWidth = 2;
-        context.beginPath();
-        context.roundRect(panelLeft, panelTop, panelWidth, panelBottom - panelTop, 34);
-        context.stroke();
-
-        let contentY = panelTop + 48;
-        if (scriptureSection) {
-          context.fillStyle = theme.accentGold;
-          context.font = "700 22px system-ui, sans-serif";
-          context.fillText((scriptureSection.label ?? "").toLocaleUpperCase(locale), 110, contentY);
-          contentY += 30;
-          context.fillStyle = theme.textPrimary;
-          context.font = "400 36px Georgia, serif";
-          contentY = drawWrappedCanvasText(context, cleanDisplayText(scriptureSection.text), 110, contentY, 980, 46, 3) + 18;
-        }
-
-        context.strokeStyle = `${theme.borderLight}B8`;
-        context.lineWidth = 1.5;
-        context.beginPath();
-        context.moveTo(110, contentY);
-        context.lineTo(1090, contentY);
-        context.stroke();
-
-        contentY += 34;
-        if (practiceSection) {
-          context.fillStyle = theme.accentGold;
-          context.font = "700 22px system-ui, sans-serif";
-          context.fillText((practiceSection.label ?? "").toLocaleUpperCase(locale), 110, contentY);
-          contentY += 30;
-          context.fillStyle = theme.textPrimary;
-          context.font = "400 38px system-ui, sans-serif";
-          contentY = drawWrappedCanvasText(
-            context,
-            cleanDisplayText(practiceSection.text),
-            110,
-            contentY,
-            980,
-            48,
-            3
-          ) + 16;
-        }
-
-        const hasNote = Boolean(noteSection?.text?.trim());
-        if (hasNote) {
-          const noteTop = contentY + 18;
-          const noteHeight = 116;
-          context.fillStyle = `${theme.bgMain}40`;
-          context.beginPath();
-          context.roundRect(110, noteTop, 980, noteHeight, 24);
-          context.fill();
-          context.fillStyle = theme.accentGold;
-          context.fillRect(124, noteTop + 14, 4, noteHeight - 28);
-          context.fillStyle = theme.accentGold;
-          context.font = "700 18px system-ui, sans-serif";
-          context.fillText((noteSection.label ?? "").toLocaleUpperCase(locale), 144, noteTop + 36);
-          context.fillStyle = theme.textSecondary;
-          context.font = "400 28px system-ui, sans-serif";
-          drawWrappedCanvasText(context, teasePostcardText(noteSection.text, 16), 144, noteTop + 68, 916, 34, 2);
-          contentY = noteTop + noteHeight;
-        }
-
-        const footerTop = Math.max(contentY + 28, panelTop + 520);
-        const footerHeight = 108;
-        panelBottom = footerTop + footerHeight;
-
-        context.save();
-        context.beginPath();
-        context.roundRect(panelLeft, panelTop, panelWidth, panelBottom - panelTop, 34);
-        context.clip();
-        const footerFill = context.createLinearGradient(0, footerTop, 0, panelBottom);
-        footerFill.addColorStop(0, `${theme.primary}F2`);
-        footerFill.addColorStop(1, `${theme.primary}D8`);
-        context.fillStyle = footerFill;
-        context.fillRect(panelLeft, footerTop, panelWidth, footerHeight);
-        context.restore();
-
-        context.strokeStyle = `${theme.accentGold}B0`;
-        context.lineWidth = 2;
-        context.beginPath();
-        context.moveTo(panelLeft + 24, footerTop);
-        context.lineTo(panelLeft + panelWidth - 24, footerTop);
-        context.stroke();
-        context.fillStyle = theme.textOnPrimary;
-        context.font = "700 28px system-ui, sans-serif";
-        drawWrappedCanvasText(context, payload.footer || "", 118, footerTop + 70, 964, 36, 1);
-
-      } else {
-        context.fillStyle = theme.textSecondary;
-        context.font = "400 42px system-ui, sans-serif";
-        drawWrappedCanvasText(context, cleanDisplayText(payload.body), 86, 760, 1028, 62, 8);
-        context.fillStyle = theme.accentGold;
-        context.font = "600 30px system-ui, sans-serif";
-        drawWrappedCanvasText(
-          context,
-          payload.footer || "",
-          86,
-          1420,
-          1028,
-          40,
-          3
-        );
-      }
-
-      canvas.toBlob((blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error(englishText.errors.wisdomCardExportFailed));
-        }
-      }, "image/png", 0.95);
-    };
-
-    const logo = document.createElement("img");
-    logo.onload = () => render(logo);
-    logo.onerror = () => render();
-    logo.src = "/brand/aletheia-app-icon-192.png";
-  });
+function challengeDayCardContent({
+  ts,
+  title,
+  day,
+  totalDays,
+  scripture,
+  practice,
+  reflection,
+}: {
+  ts: (key: string, fallback?: string) => string;
+  title: string;
+  day: number;
+  totalDays: number;
+  scripture: string;
+  practice: string;
+  reflection?: string | null;
+}): ChallengeCardContent {
+  return {
+    eyebrow: ts("challenges.shareDayEyebrow"),
+    title,
+    day,
+    totalDays,
+    progressLabel: ts("challenges.shareDayProgress").replace("{day}", String(day)).replace("{totalDays}", String(totalDays)),
+    scriptureLabel: ts("labels.scripture"),
+    scripture,
+    practiceLabel: ts("labels.practice"),
+    practice,
+    noteLabel: ts("labels.note"),
+    note: reflection?.trim() || undefined,
+    cta: ts("challenges.shareDayCta"),
+  };
 }
 
 async function shareChallengeDayPostcardImage({
@@ -1753,29 +1371,23 @@ async function shareChallengeDayPostcardImage({
   const title = challengeTitle;
   const body = ts("challenges.shareDayBody");
   const blob = await createWisdomPostcardBlob(
-      {
-        kind: "challenge",
-        eyebrow: ts("challenges.shareDayEyebrow"),
+    {
+      kind: "challenge",
+      title,
+      body,
+      challenge: challengeDayCardContent({
+        ts,
         title,
-        body,
-        challengeMeta: {
-          day,
-          totalDays,
-          progressLabel: ts("challenges.shareDayProgress")
-            .replace("{day}", String(day))
-            .replace("{totalDays}", String(totalDays)),
-        },
-      sections: [
-        { label: ts("labels.scripture"), text: localizedScriptureReference(prompt.scripture, language) },
-        { label: ts("labels.practice"), text: ts(prompt.practiceKey, prompt.practice) },
-        completion?.reflection?.trim()
-          ? { label: ts("labels.note"), text: completion.reflection.trim() }
-          : null,
-      ].filter(Boolean) as Array<{ label?: string; text: string }>,
-      footer: ts("challenges.shareDayCta"),
+        day,
+        totalDays,
+        scripture: localizedScriptureReference(prompt.scripture, language),
+        practice: ts(prompt.practiceKey, prompt.practice),
+        reflection: completion?.reflection,
+      }),
     },
     theme,
-    language
+    language,
+    ts("labels.appTagline")
   );
   if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     const debugWindow = window as Window & {
@@ -1785,7 +1397,7 @@ async function shareChallengeDayPostcardImage({
     debugWindow.__aletheiaLastChallengePostcardBlob = blob;
     debugWindow.__aletheiaLastChallengePostcardUrl = URL.createObjectURL(blob);
   }
-  const file = new File([blob], `aletheia-challenge-day-${day}.png`, { type: "image/png" });
+  const file = new File([blob], `aletheia-challenge-day-${day}.jpg`, { type: blob.type || "image/jpeg" });
   const canShareFile =
     typeof navigator !== "undefined" &&
     "share" in navigator &&
@@ -1853,30 +1465,25 @@ function installSelectedChallengePostcardDebugApi({
         return null;
       }
 
+      const title = ts(selectedChallenge.titleKey, selectedChallenge.title);
       const blob = await createWisdomPostcardBlob(
         {
           kind: "challenge",
-          eyebrow: ts("challenges.shareDayEyebrow"),
-          title: ts(selectedChallenge.titleKey, selectedChallenge.title),
+          title,
           body: ts("challenges.shareDayBody"),
-          challengeMeta: {
+          challenge: challengeDayCardContent({
+            ts,
+            title,
             day: selectedChallengeModalDay.day,
             totalDays: selectedChallenge.totalDays,
-            progressLabel: ts("challenges.shareDayProgress")
-              .replace("{day}", String(selectedChallengeModalDay.day))
-              .replace("{totalDays}", String(selectedChallenge.totalDays)),
-          },
-          sections: [
-            { label: ts("labels.scripture"), text: localizedScriptureReference(selectedChallengeModalPrompt.scripture, language) },
-            { label: ts("labels.practice"), text: localizedDayPractice(selectedChallengeModalPrompt) },
-            selectedChallengeModalCompletion.reflection?.trim()
-              ? { label: ts("labels.note"), text: selectedChallengeModalCompletion.reflection.trim() }
-              : null,
-          ].filter(Boolean) as Array<{ label?: string; text: string }>,
-          footer: ts("challenges.shareDayCta"),
+            scripture: localizedScriptureReference(selectedChallengeModalPrompt.scripture, language),
+            practice: localizedDayPractice(selectedChallengeModalPrompt),
+            reflection: selectedChallengeModalCompletion.reflection,
+          }),
         },
         theme,
-        language
+        language,
+        ts("labels.appTagline")
       );
 
       debugWindow.__aletheiaLastChallengePostcardBlob = blob;
@@ -1964,7 +1571,9 @@ function shouldShowWelcomeGate() {
       return false;
     }
     const completed = window.localStorage.getItem("aletheia_onboarding_complete") === "yes";
-    const hasPreferences = Boolean(window.localStorage.getItem("aletheia_preferences"));
+    // A language picked on the welcome gate itself must not count as a returning user.
+    const hasPreferences = Boolean(window.localStorage.getItem("aletheia_preferences"))
+      && window.localStorage.getItem(FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY) !== "yes";
     const gateComplete = window.localStorage.getItem(FIRST_RUN_GATE_COMPLETE_STORAGE_KEY) === "yes";
     const progress = window.localStorage.getItem(ONBOARDING_PROGRESS_STORAGE_KEY);
     // Don't check hasAnonId - it's auto-created by analytics, not user-initiated
@@ -3135,14 +2744,9 @@ type WisdomPostcardPayload = {
   title: string;
   eyebrow?: string;
   body: string;
-  sections?: Array<{ label?: string; text: string }>;
-  footer?: string;
-  challengeMeta?: {
-    day?: number;
-    totalDays?: number;
-    progressLabel?: string;
-  };
   kind: "answer" | "reflection" | "daily" | "decision" | "scripture" | "carry" | "blessing" | "challenge";
+  quote?: QuoteCardContent;
+  challenge?: ChallengeCardContent;
 };
 
 type CounselContact = {
@@ -5881,6 +5485,7 @@ export function AletheiaApp({
   const [journalBody, setJournalBody] = useState("");
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [reflectSection, setReflectSection] = useState<"gratitude" | "journal">("gratitude");
+  const [quickGratitudeOpen, setQuickGratitudeOpen] = useState(false);
   const [gratitudeEntries, setGratitudeEntries] = useState<GratitudeEntry[]>(() => storedGratitudeEntries());
   const [gratitudeSyncStatus, setGratitudeSyncStatus] = useState<GratitudeSyncStatus>("local");
   const [isOnline, setIsOnline] = useState(true);
@@ -9713,6 +9318,39 @@ function startFirstRunGuestFlow() {
     announceWorkflow(ts('notifications.questionReady'), ts('notifications.questionReadyBody'), "success");
   }
 
+  const gratitudeTodayKey = localTodayKey();
+  const capturedGratitudeToday = gratitudeEntries.some((entry) => {
+    const created = new Date(entry.createdAt);
+    return !Number.isNaN(created.getTime()) && localTodayKeyFromDate(created) === gratitudeTodayKey;
+  });
+  const quickGratitudeLabel = capturedGratitudeToday
+    ? `${ts('labels.captureGratitude')} · ${ts('labels.gratitudeCapturedToday')}`
+    : ts('labels.captureGratitude');
+
+  function openQuickGratitudeFromHeader() {
+    setQuickGratitudeOpen(true);
+    trackClientEvent("feature_destination_opened", {
+      surface: "header",
+      destination: "gratitude_quick_capture",
+    });
+  }
+
+  function chooseLanguageFromWelcomeGate(language: LanguageCode) {
+    try {
+      window.localStorage.setItem(FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY, "yes");
+    } catch {
+      // The language still applies for this session if storage is unavailable.
+    }
+    void updatePreferences(preferencePatchForLanguage(language), { silent: true });
+  }
+
+  function openGratitudeLensFromQuickCapture() {
+    setQuickGratitudeOpen(false);
+    setReflectSection("gratitude");
+    setPendingGratitudeNotificationFocus(true);
+    showView("reflect");
+  }
+
   function openBibleFromHeader() {
     setRequestedLibrarySection("bible");
     trackClientEvent("feature_destination_opened", {
@@ -9759,15 +9397,9 @@ function startFirstRunGuestFlow() {
 
   async function shareWisdomPostcard(payload: WisdomPostcardPayload, placement: string) {
     try {
-      const blob = await createWisdomPostcardBlob(
-        {
-          ...payload,
-          footer: payload.footer || ts('labels.sharePrincipleNotStory'),
-        },
-        theme,
-        preferences.language
-      );
-      const file = new File([blob], `aletheia-${payload.kind}-${localTodayKey()}.png`, { type: "image/png" });
+      const blob = await createWisdomPostcardBlob(payload, theme, preferences.language, ts('labels.appTagline'));
+      const extension = blob.type === "image/jpeg" ? "jpg" : "png";
+      const file = new File([blob], `aletheia-${payload.kind}-${localTodayKey()}.${extension}`, { type: blob.type || "image/png" });
       const canShareFile =
         typeof navigator !== "undefined" &&
         "share" in navigator &&
@@ -9803,9 +9435,10 @@ function startFirstRunGuestFlow() {
         "success"
       );
     } catch (error) {
+      if (isUserCanceledShare(error)) return;
       announceWorkflow(
         ts('notifications.wisdomPostcardFailed'),
-        error instanceof Error ? error.message : ts('notifications.wisdomPostcardFailedBody'),
+        localizedErrorBody(error, ts, 'notifications.wisdomPostcardFailedBody'),
         "error"
       );
     }
@@ -9977,17 +9610,26 @@ function startFirstRunGuestFlow() {
     const read = localizedScriptureRead(memory.scripture, preferences);
     const translationLabel = scriptureDisplayLabel(memory.scripture, preferences);
     const scriptureLabel = localizedScriptureReference(memory.scripture, preferences.language);
+    const passage = read.kind === "unavailable" ? "" : scripturePassageText(read);
     void shareWisdomPostcard({
       kind: "scripture",
-      eyebrow: `${ts('labels.scriptureMemory')} · ${translationLabel}`,
+      eyebrow: ts('labels.scriptureMemory'),
       title: scriptureLabel,
-      body: `${read.text}\n\n${scriptureLabel}\n\n${translationLabel}\n\n${memory.principle}`,
-      sections: [
-        { label: ts('labels.scriptureQuotedText'), text: read.text },
-        { label: ts('labels.scripture'), text: scriptureLabel },
-        { label: ts('labels.bibleTranslation'), text: translationLabel },
-        { label: ts('labels.principle'), text: memory.principle },
-      ],
+      body: memory.principle,
+      quote: passage
+        ? composeQuoteCard({
+            eyebrow: ts('labels.scriptureMemory'),
+            quote: passage,
+            quoteStyle: "scripture",
+            attribution: [scriptureLabel, translationLabel].filter(Boolean).join(" · "),
+            reflection: memory.principle,
+          })
+        : composeQuoteCard({
+            eyebrow: ts('labels.scriptureMemory'),
+            quote: memory.principle,
+            quoteStyle: "principle",
+            attribution: scriptureLabel,
+          }),
     }, "scripture_memory");
   }
 
@@ -10026,13 +9668,24 @@ function startFirstRunGuestFlow() {
   }
 
   function shareAnswerPostcard(exchange: ConversationExchange) {
-    const source = exchange.answer.sources?.[0];
+    const sourceEntry = exchange.answer.sources?.[0];
     const modeLabel = localizedModeProfile(exchange.mode, preferences.language).displayLabel ?? exchange.mode;
+    const source = sourceEntry ? localizedWisdomEntry(sourceEntry, preferences) : null;
+    const read = source ? localizedScriptureRead(source.scripture, preferences) : null;
+    const passage = read && read.kind !== "unavailable" ? scripturePassageText(read) : "";
+    const reference = source ? localizedScriptureReference(source.scripture, preferences.language) : "";
+    const eyebrow = ts('labels.wisdomPostcard');
+    const quote = passage
+      ? composeQuoteCard({ eyebrow, quote: passage, quoteStyle: "scripture", attribution: reference, reflection: source?.principle })
+      : source
+        ? composeQuoteCard({ eyebrow, quote: source.principle, quoteStyle: "principle", attribution: reference, reflection: source.application })
+        : composeQuoteCard({ eyebrow, quote: cleanDisplayText(exchange.answer.text), quoteStyle: "principle", attribution: modeLabel });
     void shareWisdomPostcard({
       kind: "answer",
-      eyebrow: ts('labels.wisdomPostcard'),
+      eyebrow,
       title: source?.principle || modeLabel,
       body: source?.application || cleanDisplayText(exchange.answer.text).slice(0, 520),
+      quote,
     }, "current_answer");
   }
 
@@ -12676,7 +12329,14 @@ function startFirstRunGuestFlow() {
     announceWorkflow(ts('notifications.reflectionDeleted'), ts('notifications.reflectionDeletedBody'), "info");
   }
 
-  async function saveGratitudeEntry(file: File | null, note: string, place: string, visual?: GratitudeVisualSettings, formation?: GratitudeFormation) {
+  async function saveGratitudeEntry(
+    file: File | null,
+    note: string,
+    place: string,
+    visual?: GratitudeVisualSettings,
+    formation?: GratitudeFormation,
+    source: "reflect_tab" | "header_quick_capture" = "reflect_tab"
+  ): Promise<boolean> {
     const cleanNote = note.trim();
     const cleanPlace = place.trim();
     if (!file || !cleanNote) {
@@ -12685,7 +12345,7 @@ function startFirstRunGuestFlow() {
         ts('notifications.gratitudeNeedsPhotoAndNoteBody'),
         "warning"
       );
-      return;
+      return false;
     }
     try {
       const imageDataUrl = await imageFileToLocalDataUrl(file);
@@ -12727,7 +12387,7 @@ function startFirstRunGuestFlow() {
       const stored = await persistGratitudeEntries(persistedEntries);
       trackClientEvent("gratitude_entry_created", {
         has_place: Boolean(cleanPlace),
-        source: "reflect_tab",
+        source,
         formation: entry.formation ?? DEFAULT_GRATITUDE_FORMATION,
         filter: entry.visual?.filter ?? "none",
         sticker_count: entry.visual?.stickers.length ?? 0,
@@ -12738,12 +12398,14 @@ function startFirstRunGuestFlow() {
         stored.stored ? ts('notifications.gratitudeSavedLocallyBody') : ts('notifications.gratitudeSaveFailedBody'),
         stored.stored ? "success" : "warning"
       );
+      return stored.stored;
     } catch (error) {
       announceWorkflow(
         ts('notifications.gratitudeSaveFailed'),
-        error instanceof Error ? error.message : ts('notifications.gratitudeSaveFailedBody'),
+        localizedErrorBody(error, ts, 'notifications.gratitudeSaveFailedBody'),
         "error"
       );
+      return false;
     }
   }
 
@@ -12834,12 +12496,20 @@ function startFirstRunGuestFlow() {
       const blob = await createGratitudePostcardBlob(
         entry,
         theme,
-        ts('labels.gratitudeLens'),
-        ts('labels.gratitudePostcardInvite'),
+        {
+          label: ts('labels.gratitudeLens'),
+          invite: ts('labels.gratitudePostcardInvite'),
+          tagline: ts('labels.appTagline'),
+          stickerLabel: (sticker) => {
+            const mark = GRATITUDE_STICKER_MARK[sticker];
+            return [...mark].length > 2 ? ts(`labels.gratitudeSticker_${sticker}`, mark) : mark;
+          },
+        },
         preferences.language
       );
-      const filename = `aletheia-gratitude-${entry.createdAt.slice(0, 10)}.png`;
-      const file = new File([blob], filename, { type: "image/png" });
+      const extension = blob.type === "image/jpeg" ? "jpg" : "png";
+      const filename = `aletheia-gratitude-${entry.createdAt.slice(0, 10)}.${extension}`;
+      const file = new File([blob], filename, { type: blob.type || "image/png" });
       const canShareFile =
         typeof navigator !== "undefined" &&
         "share" in navigator &&
@@ -12869,9 +12539,10 @@ function startFirstRunGuestFlow() {
         "success"
       );
     } catch (error) {
+      if (isUserCanceledShare(error)) return;
       announceWorkflow(
         ts('notifications.gratitudePostcardFailed'),
-        error instanceof Error ? error.message : ts('notifications.gratitudePostcardFailedBody'),
+        localizedErrorBody(error, ts, 'notifications.gratitudePostcardFailedBody'),
         "error"
       );
     }
@@ -13807,25 +13478,6 @@ function startFirstRunGuestFlow() {
                   : "rgba(238, 242, 239, 0.18)", top: 0 }}>
         <div className="relative mx-auto grid max-w-7xl grid-cols-[minmax(96px,1fr)_minmax(0,auto)_minmax(96px,1fr)] items-center gap-1.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-3 xl:flex xl:justify-between">
           <div className="flex min-w-0 items-center gap-1 md:hidden">
-            <label
-              className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
-              style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
-              title={`${ui.languageSelect}: ${languages[preferences.language].nativeName}`}
-              suppressHydrationWarning
-            >
-              <span aria-hidden="true" className="text-sm leading-none" suppressHydrationWarning>{languageFlags[preferences.language]}</span>
-              <span className="sr-only">{ui.languageSelect}</span>
-              <select
-                value={preferences.language}
-                aria-label={ui.languageSelect}
-                onChange={(event) => updatePreferences(preferencePatchForLanguage(event.target.value as LanguageCode))}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                {Object.entries(languages).map(([code, language]) => (
-                  <option key={code} value={code}>{language.nativeName}</option>
-                ))}
-              </select>
-            </label>
             <button
               type="button"
               className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
@@ -13835,6 +13487,18 @@ function startFirstRunGuestFlow() {
               onClick={openBibleFromHeader}
             >
               <BookOpen size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
+              style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
+              aria-label={quickGratitudeLabel}
+              title={quickGratitudeLabel}
+              aria-haspopup="dialog"
+              onClick={openQuickGratitudeFromHeader}
+            >
+              <HandHeart size={15} aria-hidden="true" />
+              {capturedGratitudeToday ? <GratitudeCapturedBadge theme={theme} /> : null}
             </button>
           </div>
           <button
@@ -13873,27 +13537,6 @@ function startFirstRunGuestFlow() {
                 {ui.offline}
               </span>
             ) : null}
-            <label
-              className="app-chrome-control premium-tap-card relative hidden h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full border transition md:grid"
-              style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
-              title={`${ui.languageSelect}: ${languages[preferences.language].nativeName}`}
-              suppressHydrationWarning
-            >
-              <span aria-hidden="true" className="text-base leading-none" suppressHydrationWarning>{languageFlags[preferences.language]}</span>
-              <span className="sr-only">{ui.languageSelect}</span>
-              <select
-                value={preferences.language}
-                aria-label={ui.languageSelect}
-                onChange={(event) => updatePreferences(preferencePatchForLanguage(event.target.value as LanguageCode))}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                {Object.entries(languages).map(([code, language]) => (
-                  <option key={code} value={code}>
-                    {language.nativeName}
-                  </option>
-                ))}
-              </select>
-            </label>
             <button
               type="button"
               className="app-chrome-control premium-tap-card relative hidden h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full border transition md:grid"
@@ -13903,6 +13546,18 @@ function startFirstRunGuestFlow() {
               onClick={openBibleFromHeader}
             >
               <BookOpen size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="app-chrome-control premium-tap-card relative hidden h-[46px] w-[46px] shrink-0 place-items-center overflow-hidden rounded-full border transition md:grid"
+              style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard, color: theme.textPrimary }}
+              aria-label={quickGratitudeLabel}
+              title={quickGratitudeLabel}
+              aria-haspopup="dialog"
+              onClick={openQuickGratitudeFromHeader}
+            >
+              <HandHeart size={17} aria-hidden="true" />
+              {capturedGratitudeToday ? <GratitudeCapturedBadge theme={theme} /> : null}
             </button>
             <button
               className="app-mobile-chrome-control premium-tap-card relative grid shrink-0 place-items-center overflow-hidden rounded-full border transition"
@@ -14460,6 +14115,17 @@ function startFirstRunGuestFlow() {
         onGoogleSignIn={handleGoogleSignIn}
         onAppleSignIn={handleAppleSignIn}
         onContinueWithoutAccount={startFirstRunGuestFlow}
+        language={preferences.language}
+        onLanguageChange={chooseLanguageFromWelcomeGate}
+      />
+
+      <QuickGratitudeSheet
+        open={quickGratitudeOpen}
+        theme={theme}
+        ts={ts}
+        onClose={() => setQuickGratitudeOpen(false)}
+        onSave={(file, note) => saveGratitudeEntry(file, note, "", undefined, undefined, "header_quick_capture")}
+        onOpenGratitudeLens={openGratitudeLensFromQuickCapture}
       />
 
       <WelcomeAuthModal
@@ -16878,7 +16544,7 @@ function SystemReferenceModal({
               background: `radial-gradient(circle at 18% 18%, color-mix(in srgb, ${theme.accentGold} 18%, transparent), transparent 36%), radial-gradient(circle at 92% 0%, color-mix(in srgb, ${theme.primary} 10%, transparent), transparent 30%)`,
             }}
           />
-          <div className="relative min-w-0 pr-14 sm:pr-16">
+          <div className="relative min-w-0 pr-16">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] sm:text-xs" style={{ color: theme.accentGold }}>
                 {topic.eyebrow}
@@ -19478,7 +19144,7 @@ function FormationRailSection({
         }}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative pr-14 sm:pr-16">
+        <div className="relative pr-16">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: theme.accentGold }}>
               {ts("challenges.dayLabel").replace("{day}", String(selectedChallengeModalDay.day))}
@@ -19665,7 +19331,7 @@ function FormationRailSection({
         }}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative flex flex-col gap-3 pr-12 sm:pr-14">
+        <div className="relative flex flex-col gap-3 pr-16">
           <div className="flex items-start gap-3">
             <div className="grid size-10 place-items-center rounded-2xl border" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: accessibleAccentText(theme) }}>
               <Users size={18} />
@@ -19684,7 +19350,7 @@ function FormationRailSection({
               </p>
             </div>
           </div>
-          <ModalCornerCloseButton onClick={closeInviteEditor} theme={theme} ariaLabel={ts("labels.close")} className="size-9" />
+          <ModalCornerCloseButton onClick={closeInviteEditor} theme={theme} ariaLabel={ts("labels.close")} />
         </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.02fr)_minmax(280px,0.86fr)]">
@@ -19868,7 +19534,7 @@ function FormationRailSection({
                               <button
                                 type="button"
                                 onClick={() => removeRecipientDraft(recipient.id)}
-                                className="grid size-7 shrink-0 place-items-center rounded-full border transition"
+                                className="relative grid size-7 shrink-0 place-items-center rounded-full border transition after:absolute after:-inset-2 after:rounded-full after:content-['']"
                                 style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard, color: theme.textSecondary }}
                                 aria-label={`${ts("labels.remove")} ${recipient.name}`}
                               >
@@ -21229,7 +20895,7 @@ const ChallengeInviteDetailsPanel = memo(function ChallengeInviteDetailsPanel({
           </div>
           {inviteViewerExpanded && inviteViewerInviteDetails ? (
             <div className="rounded-[0.95rem] border px-3 py-3" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-              <div className="relative flex items-start justify-between gap-3 pr-14 sm:pr-16">
+              <div className="relative flex min-h-11 items-start justify-between gap-3 pr-14">
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>
                     {ts("labels.inviteDetails")}
@@ -21238,7 +20904,7 @@ const ChallengeInviteDetailsPanel = memo(function ChallengeInviteDetailsPanel({
                     {inviteViewerIsFasting ? ts("challenges.fastingCustom.previewBody") : ts("labels.inviteDetailsBody")}
                   </p>
                 </div>
-                <ModalCornerCloseButton onClick={onCloseInviteViewer} theme={theme} ariaLabel={ts("labels.closeInvite")} className="size-8" />
+                <ModalCornerCloseButton onClick={onCloseInviteViewer} theme={theme} ariaLabel={ts("labels.closeInvite")} className="!right-0 !top-0" />
               </div>
 
               {inviteViewerInviteDetails.kind === "read-with-me" ? (
@@ -22719,6 +22385,8 @@ function WelcomeGateScreen({
   onAppleSignIn,
   onCreateAccount,
   onContinueWithoutAccount,
+  language,
+  onLanguageChange,
 }: {
   open: boolean;
   theme: ThemeColors;
@@ -22735,6 +22403,8 @@ function WelcomeGateScreen({
   onAppleSignIn: () => void;
   onCreateAccount: () => void;
   onContinueWithoutAccount: () => void;
+  language: LanguageCode;
+  onLanguageChange: (language: LanguageCode) => void;
 }) {
   const canUsePortal = typeof document !== "undefined";
   useBodyScrollLock(open && canUsePortal);
@@ -22774,8 +22444,29 @@ function WelcomeGateScreen({
               <div className="absolute inset-0 opacity-80" style={{ background: `radial-gradient(circle at 25% 20%, color-mix(in srgb, ${theme.accentGold} 18%, transparent), transparent 42%), radial-gradient(circle at 82% 18%, color-mix(in srgb, ${theme.primary} 10%, transparent), transparent 30%)` }} />
               <div className="relative flex h-full flex-col justify-between p-5 sm:p-6 md:p-7">
                 <div>
-                  <div className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.accentGold }}>
-                    {ts("auth.welcome")}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.accentGold }}>
+                      {ts("auth.welcome")}
+                    </div>
+                    <label
+                      className="relative inline-flex h-11 min-w-0 shrink items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-within:ring-2"
+                      style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated, color: theme.textPrimary }}
+                      title={ts("languageSelect")}
+                    >
+                      <Languages size={14} aria-hidden="true" className="shrink-0" style={{ color: accessibleAccentText(theme) }} />
+                      <span className="truncate" aria-hidden="true">{languages[language].nativeName}</span>
+                      <ChevronDown size={13} aria-hidden="true" className="shrink-0" style={{ color: theme.textSecondary }} />
+                      <select
+                        value={language}
+                        aria-label={ts("languageSelect")}
+                        onChange={(event) => onLanguageChange(event.target.value as LanguageCode)}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      >
+                        {Object.entries(languages).map(([code, option]) => (
+                          <option key={code} value={code}>{option.nativeName}</option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
                   <div className="mt-4 flex items-center gap-4">
                     <Image
@@ -23022,7 +22713,7 @@ function WelcomeAuthModal({
           maxHeight: "calc(100svh - 2rem)",
         }}
       >
-        <div className="relative flex items-start justify-between gap-3 border-b px-4 py-4 pr-14 sm:px-5 sm:py-5 sm:pr-16" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
+        <div className="relative flex items-start justify-between gap-3 border-b px-4 py-4 pr-16 sm:px-5 sm:py-5 sm:pr-16" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.18em]" style={{ color: theme.accentGold }}>
               {ts("auth.welcome")}
@@ -23034,7 +22725,7 @@ function WelcomeAuthModal({
               {modalBody}
             </p>
           </div>
-          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} className="size-9" />
+          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} />
         </div>
         <div className="max-h-[calc(100svh-9rem)] overflow-y-auto p-3.5 sm:p-4">
           <div className="grid gap-3.5 rounded-[1.35rem] border p-3.5 sm:p-4" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
@@ -23229,13 +22920,13 @@ function AvatarPickerModal({
           maxHeight: "calc(100svh - var(--aletheia-safe-area-top, env(safe-area-inset-top, 0px)) - var(--aletheia-safe-area-bottom, env(safe-area-inset-bottom, 0px)) - 1.5rem)",
         }}
       >
-        <div className="relative flex flex-col gap-3 pr-14 sm:flex-row sm:items-start sm:justify-between sm:pr-16">
+        <div className="relative flex flex-col gap-3 pr-16 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('avatar.pickerEyebrow')}</p>
             <h2 id="avatar-picker-title" className="mt-1.5 text-lg font-semibold" style={{ color: theme.textPrimary }}>{title}</h2>
             <p className="mt-1 text-sm leading-5" style={{ color: theme.textSecondary }}>{subtitle}</p>
           </div>
-          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('avatar.closePicker')} className="size-9" />
+          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('avatar.closePicker')} />
         </div>
 
         <div className="mt-3 flex justify-end">
@@ -23332,7 +23023,7 @@ function AvatarUploadTipsModal({
           maxHeight: "calc(100svh - var(--aletheia-safe-area-top, env(safe-area-inset-top, 0px)) - var(--aletheia-safe-area-bottom, env(safe-area-inset-bottom, 0px)) - 1.5rem)",
         }}
       >
-        <div className="relative flex flex-col gap-3 pr-14 sm:flex-row sm:items-start sm:justify-between sm:pr-16">
+        <div className="relative flex flex-col gap-3 pr-16 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('avatar.photoTipsEyebrow')}</p>
             <h2 id="avatar-photo-tips-title" className="mt-1.5 text-lg font-semibold" style={{ color: theme.textPrimary }}>{ts('avatar.photoTipsTitle')}</h2>
@@ -23340,7 +23031,7 @@ function AvatarUploadTipsModal({
               {ts('avatar.photoTipsBody')}
             </p>
           </div>
-          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('avatar.closePhotoTips')} className="size-9" />
+          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('avatar.closePhotoTips')} />
         </div>
 
         <div className="mt-3.5 rounded-2xl border p-3" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
@@ -24996,7 +24687,7 @@ function DeleteAccountModal({
               </p>
               ) : null}
             </div>
-            <ModalCornerCloseButton onClick={cancel} theme={theme} ariaLabel={ts('labels.close')} className="!right-0 !top-0 size-9" />
+            <ModalCornerCloseButton onClick={cancel} theme={theme} ariaLabel={ts('labels.close')} className="!right-0 !top-0" />
           </div>
 
           <form
@@ -25134,7 +24825,7 @@ function ReportIssueModal({
   return (
     <div className="fixed inset-0 z-[70] grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: "rgba(13, 23, 20, 0.48)" }}>
       <section className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl border p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] shadow-2xl sm:p-3.5" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-        <div className="relative flex items-start gap-3 pr-12 sm:pr-14">
+        <div className="relative flex items-start gap-3 pr-16">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('labels.reportIssueTitle')}</p>
             <h2 className="mt-1.5 text-lg font-semibold" style={{ color: theme.textPrimary }}>{ts('labels.helpImproveAletheia')}</h2>
@@ -25142,7 +24833,7 @@ function ReportIssueModal({
               {ts('labels.reportIssuePrivacy')}
             </p>
           </div>
-          <ModalCornerCloseButton onClick={cancel} theme={theme} ariaLabel={ts('labels.close')} className="size-9" />
+          <ModalCornerCloseButton onClick={cancel} theme={theme} ariaLabel={ts('labels.close')} />
         </div>
         <form
           className="mt-3.5 grid gap-3"
@@ -25280,7 +24971,7 @@ function WisdomTimelineModal({
             className="absolute inset-y-0 left-0 w-px"
             style={{ background: `linear-gradient(to bottom, transparent, ${theme.accentGold}, transparent)` }}
           />
-          <div className="relative grid gap-3 pr-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:pr-0">
+          <div className="relative grid gap-3 pr-16 sm:items-start">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] sm:text-xs" style={{ color: theme.accentGold }}>
                 {ts('labels.wisdomTimeline')}
@@ -25292,7 +24983,7 @@ function WisdomTimelineModal({
                 {summary}
               </p>
             </div>
-            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} className="size-9" />
+            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} />
           </div>
 
           <div className="relative mt-4 grid gap-2.5 sm:grid-cols-2">
@@ -26464,7 +26155,7 @@ function StreakMilestonesModal({
             className="absolute inset-y-0 left-0 w-px"
             style={{ background: `linear-gradient(to bottom, transparent, ${theme.accentGold}, transparent)` }}
           />
-          <div className="relative grid gap-3 pr-12 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:pr-0">
+          <div className="relative grid gap-3 pr-16 sm:items-start">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] sm:text-xs" style={{ color: theme.accentGold }}>
                 {ts("streak.modalEyebrow")}
@@ -26476,7 +26167,7 @@ function StreakMilestonesModal({
                 {ts("streak.modalBody")}
               </p>
             </div>
-            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} className="size-9" />
+            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} />
           </div>
 
           <div className="relative mt-4 grid gap-2.5 sm:grid-cols-3">
@@ -26693,7 +26384,7 @@ function CounselInviteModal({
   return (
     <div className="fixed inset-0 z-50 grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: 'rgba(13, 23, 20, 0.42)' }}>
       <section className="max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] shadow-2xl sm:p-3.5" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-        <div className="relative flex items-start gap-3 pr-12 sm:pr-14">
+        <div className="relative flex items-start gap-3 pr-16">
           <div className="flex items-start gap-3">
             <AvatarCircle
               avatarUrl={preview?.invite.avatarUrl}
@@ -26712,7 +26403,7 @@ function CounselInviteModal({
               </p>
             </div>
           </div>
-          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} className="size-9" />
+          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} />
         </div>
 
         {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
@@ -27008,7 +26699,7 @@ function ChallengeInviteModal({
     return (
       <div className="fixed inset-0 z-50 grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: 'rgba(13, 23, 20, 0.42)' }}>
         <section className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border p-4 shadow-2xl sm:p-3.5" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-          <div className="relative flex items-start gap-3 pr-12 sm:pr-14">
+          <div className="relative flex items-start gap-3 pr-16">
             <div className="flex items-start gap-3">
               <div className="grid size-10 place-items-center rounded-2xl border" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: accessibleAccentText(theme) }}>
                 <Users size={18} />
@@ -27023,7 +26714,7 @@ function ChallengeInviteModal({
                 </p>
               </div>
             </div>
-            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} className="size-9" />
+            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} />
           </div>
 
           {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
@@ -27113,7 +26804,7 @@ function ChallengeInviteModal({
   return (
     <div className="fixed inset-0 z-50 grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: 'rgba(13, 23, 20, 0.42)' }}>
       <section className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] shadow-2xl sm:p-3.5" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-        <div className="relative flex flex-col gap-3 pr-12 sm:pr-14">
+        <div className="relative flex flex-col gap-3 pr-16">
           <div className="flex items-start gap-3">
             <div className="grid size-10 place-items-center rounded-2xl border" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: accessibleAccentText(theme) }}>
               <Users size={18} />
@@ -27136,7 +26827,7 @@ function ChallengeInviteModal({
               </p>
             </div>
           </div>
-            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} className="size-9" />
+            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.closeInvite')} />
           </div>
 
         {status ? <p className="mt-3.5 rounded-2xl border p-3 text-sm" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>{status}</p> : null}
@@ -27554,7 +27245,7 @@ function CounselRemovalConfirmModal({
   return (
     <div className="fixed inset-0 z-[70] grid place-items-end overflow-hidden overscroll-none p-3 backdrop-blur-sm sm:place-items-center" style={{ backgroundColor: "rgba(13, 23, 20, 0.45)" }}>
       <section className="relative w-full max-w-lg max-h-[88vh] overflow-y-auto overscroll-contain rounded-3xl border p-5 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] shadow-2xl" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCard }}>
-        <div className="relative flex items-start gap-3 pr-12 sm:pr-14">
+        <div className="relative flex items-start gap-3 pr-16">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('labels.finalConfirmationAction')}</p>
             <h2 className="mt-2 text-xl font-semibold" style={{ color: theme.textPrimary }}>{ts('labels.removeFromCounselCircle')}: {pending.contactName}</h2>
@@ -28949,7 +28640,7 @@ const ThreadStreamModal = memo(function ThreadStreamModal({
               background: `radial-gradient(circle at 18% 18%, color-mix(in srgb, ${theme.accentGold} 18%, transparent), transparent 36%), radial-gradient(circle at 92% 0%, color-mix(in srgb, ${theme.primary} 10%, transparent), transparent 30%)`,
             }}
           />
-          <div className="relative">
+          <div className="relative pr-16">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] sm:text-xs" style={{ color: theme.accentGold }}>
               {ts("thread")}
             </p>
@@ -28961,7 +28652,7 @@ const ThreadStreamModal = memo(function ThreadStreamModal({
                 {subtitle}
               </p>
             ) : null}
-            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} className="size-11" />
+            <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts("labels.close")} />
           </div>
         </div>
 
@@ -31837,6 +31528,250 @@ function GratitudeEntryModal({
               </button>
             </div>
           </div>
+        </div>
+      </section>
+    </div>,
+    document.body
+  );
+}
+
+function GratitudeCapturedBadge({ theme }: { theme: ThemeColors }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-1 right-1 grid size-3.5 place-items-center rounded-full"
+      style={{ backgroundColor: theme.primary, color: theme.primaryText, boxShadow: `0 0 0 1.5px ${theme.bgCard}` }}
+    >
+      <Check size={9} strokeWidth={3} />
+    </span>
+  );
+}
+
+function QuickGratitudeSheet({
+  open,
+  theme,
+  ts,
+  onClose,
+  onSave,
+  onOpenGratitudeLens,
+}: {
+  open: boolean;
+  theme: ThemeColors;
+  ts: (key: string, fallback?: string) => string;
+  onClose: () => void;
+  onSave: (file: File, note: string) => Promise<boolean>;
+  onOpenGratitudeLens: () => void;
+}) {
+  const canUsePortal = typeof document !== "undefined";
+  useBodyScrollLock(open && canUsePortal);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [note, setNote] = useState("");
+  const [isPreparingImage, setIsPreparingImage] = useState(false);
+  const [imagePreparationFailed, setImagePreparationFailed] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imagePreparationRequestRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    return () => {
+      imagePreparationRequestRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && !isSaving) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isSaving, onClose, open]);
+
+  const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    if (!file) {
+      return;
+    }
+    const requestId = imagePreparationRequestRef.current + 1;
+    imagePreparationRequestRef.current = requestId;
+    setImagePreparationFailed(false);
+    setIsPreparingImage(true);
+    try {
+      const preparedFile = await resizeLocalImageFile(file);
+      if (imagePreparationRequestRef.current !== requestId) {
+        return;
+      }
+      setImageFile(preparedFile);
+      setPreviewUrl(URL.createObjectURL(preparedFile));
+    } catch {
+      if (imagePreparationRequestRef.current !== requestId) {
+        return;
+      }
+      setImagePreparationFailed(true);
+      input.value = "";
+    } finally {
+      if (imagePreparationRequestRef.current === requestId) {
+        setIsPreparingImage(false);
+      }
+    }
+  };
+
+  const openFilePicker = () => {
+    if (!fileInputRef.current || isPreparingImage || isSaving) {
+      return;
+    }
+    fileInputRef.current.value = "";
+    fileInputRef.current.click();
+  };
+
+  const resetDraft = () => {
+    imagePreparationRequestRef.current += 1;
+    setImageFile(null);
+    setPreviewUrl("");
+    setNote("");
+    setIsPreparingImage(false);
+    setImagePreparationFailed(false);
+  };
+
+  const canSave = Boolean(imageFile) && note.trim().length > 0 && !isPreparingImage && !isSaving;
+
+  const submit = async () => {
+    if (!imageFile || !note.trim() || isSaving) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const saved = await onSave(imageFile, note);
+      if (saved) {
+        resetDraft();
+        onClose();
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (!open || !canUsePortal) {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] grid min-h-dvh place-items-end overflow-hidden overscroll-none px-3 backdrop-blur-sm sm:place-items-center"
+      style={{
+        backgroundColor: "rgba(13, 23, 20, 0.56)",
+        paddingTop: "calc(var(--aletheia-safe-area-top, env(safe-area-inset-top, 0px)) + 0.75rem)",
+        paddingBottom: "calc(var(--aletheia-safe-area-bottom, env(safe-area-inset-bottom, 0px)) + 0.75rem)",
+      }}
+      onClick={() => {
+        if (!isSaving) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quick-gratitude-title"
+        onClick={(event) => event.stopPropagation()}
+        className="w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border p-4 [-webkit-overflow-scrolling:touch] [touch-action:pan-y] shadow-2xl"
+        style={{
+          borderColor: theme.borderMedium,
+          backgroundColor: theme.bgCard,
+          maxHeight: "calc(100svh - var(--aletheia-safe-area-top, env(safe-area-inset-top, 0px)) - var(--aletheia-safe-area-bottom, env(safe-area-inset-bottom, 0px)) - 1.5rem)",
+        }}
+      >
+        <div className="relative min-h-11 pr-14">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>{ts('labels.gratitudeLens')}</p>
+          <h2 id="quick-gratitude-title" className="mt-1 text-lg font-semibold leading-6" style={{ color: theme.textPrimary }}>{ts('labels.gratefulFor')}</h2>
+          <ModalCornerCloseButton onClick={onClose} theme={theme} ariaLabel={ts('labels.close')} className="!right-0 !top-0" />
+        </div>
+
+        <button
+          type="button"
+          onClick={openFilePicker}
+          disabled={isPreparingImage || isSaving}
+          aria-label={previewUrl ? ts('labels.changePhoto') : ts('labels.chooseGratitudePhoto')}
+          className="relative mt-3 block w-full overflow-hidden rounded-2xl border transition disabled:cursor-wait"
+          style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput }}
+        >
+          {previewUrl ? (
+            <span className="relative block aspect-[4/3] w-full">
+              <Image src={previewUrl} alt="" fill className="object-cover" unoptimized />
+              <span className="absolute bottom-2 right-2 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-sm" style={{ backgroundColor: theme.bgCardElevated, color: theme.textPrimary }}>
+                <Camera size={13} aria-hidden="true" />
+                {ts('labels.changePhoto')}
+              </span>
+            </span>
+          ) : (
+            <span className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 px-4 text-center">
+              <span className="grid size-12 place-items-center rounded-full border shadow-sm" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated, color: accessibleAccentText(theme) }}>
+                <Camera size={22} aria-hidden="true" />
+              </span>
+              <span className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
+                {isPreparingImage ? ts('labels.preparingPhoto') : ts('labels.chooseGratitudePhoto')}
+              </span>
+            </span>
+          )}
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          style={{ display: "none" }}
+          onChange={selectFile}
+        />
+        {imagePreparationFailed ? (
+          <p className="mt-2 text-xs leading-5" role="alert" style={{ color: theme.textSecondary }}>
+            {ts('notifications.gratitudeSaveFailedBody')}
+          </p>
+        ) : null}
+
+        <label className="mt-3 block">
+          <span className="sr-only">{ts('labels.gratefulFor')}</span>
+          <textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={280}
+            rows={2}
+            placeholder={ts('placeholders.gratitudeNote')}
+            className="block w-full resize-none rounded-2xl border px-3.5 py-3 text-base leading-6 outline-none"
+            style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput, color: theme.textPrimary }}
+          />
+        </label>
+        <p className="mt-2 text-xs leading-5" style={{ color: theme.textMuted }}>{ts('labels.gratitudePhotoPrivate')}</p>
+
+        <div className="mt-3 grid gap-1.5">
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!canSave}
+            className="h-11 w-full rounded-full border px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ borderColor: theme.primary, backgroundColor: theme.primary, color: theme.textOnPrimary }}
+          >
+            {isSaving || isPreparingImage ? ts('labels.preparingPhoto') : ts('labels.saveGratitude')}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenGratitudeLens}
+            className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold"
+            style={{ color: accessibleAccentText(theme) }}
+          >
+            {ts('labels.openGratitudeLens')}
+            <ChevronRight size={15} aria-hidden="true" className="rtl:rotate-180" />
+          </button>
         </div>
       </section>
     </div>,

@@ -1048,7 +1048,7 @@ export default function BibleReader({
             >
               <div className="flex items-center justify-between gap-2 ps-2">
                 <p className="truncate text-sm font-semibold" style={{ color: theme.textPrimary }}>{selectionLabel}</p>
-                <button type="button" onClick={() => setSelection([])} className="grid size-10 shrink-0 place-items-center rounded-full" style={{ color: theme.textSecondary, backgroundColor: theme.bgInput }} aria-label={copy.clearSelection}>
+                <button type="button" onClick={() => setSelection([])} className="grid !size-11 !min-w-11 shrink-0 place-items-center rounded-full" style={{ color: theme.textSecondary, backgroundColor: theme.bgInput }} aria-label={copy.clearSelection}>
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
@@ -1201,7 +1201,7 @@ function BibleNavigator({
           )}
         </div>
         {onClose ? (
-          <button type="button" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full border" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard, color: theme.textPrimary }} aria-label={copy.backToReading} title={copy.backToReading}>
+          <button type="button" onClick={onClose} className="grid !size-11 !min-w-11 shrink-0 place-items-center rounded-full border" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard, color: theme.textPrimary }} aria-label={copy.backToReading} title={copy.backToReading}>
             <X size={18} aria-hidden="true" />
           </button>
         ) : null}
@@ -1242,7 +1242,7 @@ function BibleNavigator({
           }}
         />
         {query ? (
-          <button type="button" onClick={() => setQuery("")} className="grid size-9 place-items-center rounded-full" style={{ color: theme.textSecondary }} aria-label={copy.cancel}>
+          <button type="button" onClick={() => setQuery("")} className="grid size-10 shrink-0 place-items-center rounded-full" style={{ color: theme.textSecondary }} aria-label={copy.cancel}>
             <X size={15} aria-hidden="true" />
           </button>
         ) : null}
@@ -1387,17 +1387,17 @@ function ReaderSettingsSheet({
         aria-modal="true"
         aria-labelledby="bible-reader-settings-title"
         onClick={(event) => event.stopPropagation()}
-        className="absolute inset-x-3 mx-auto max-w-md rounded-[1.75rem] border p-4 shadow-[0_18px_48px_rgba(0,0,0,0.32)]"
-        style={{ bottom: bottomOffset, borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated }}
+        className="absolute inset-x-3 mx-auto flex max-w-md flex-col rounded-[1.75rem] border p-4 shadow-[0_18px_48px_rgba(0,0,0,0.32)]"
+        style={{ bottom: bottomOffset, maxHeight: `calc(100dvh - ${bottomOffset} - 5.5rem)`, borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated }}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-3">
           <h2 id="bible-reader-settings-title" className="text-base font-semibold" style={{ color: theme.textPrimary }}>{copy.readingSettings}</h2>
-          <button ref={closeRef} type="button" onClick={onClose} className="grid size-10 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
+          <button ref={closeRef} type="button" onClick={onClose} className="grid !size-11 !min-w-11 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="mt-4 space-y-4">
+        <div className="-mx-1 mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-1 pb-1">
           <div>
             <p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.textMuted }}>{copy.textSize}</p>
             <div className="flex items-center gap-2 rounded-full border p-1" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput }}>
@@ -1478,7 +1478,7 @@ function TranslationSheet({
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: theme.borderLight }}>
           <h2 id="bible-reader-translation-title" className="text-base font-semibold" style={{ color: theme.textPrimary }}>{copy.changeTranslation}</h2>
-          <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
+          <button type="button" onClick={onClose} className="grid !size-11 !min-w-11 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
@@ -1570,7 +1570,7 @@ function NoteEditorSheet({
             <p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.textMuted }}>{canDelete ? copy.editNote : copy.addNote}</p>
             <h2 id="bible-note-title" className="truncate text-base font-semibold" style={{ color: theme.textPrimary }}>{reference}</h2>
           </div>
-          <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
+          <button type="button" onClick={onClose} className="grid !size-11 !min-w-11 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.bgInput, color: theme.textSecondary }} aria-label={copy.cancel}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>

@@ -633,7 +633,6 @@ async function checkFeatureDiscovery(page, mobile) {
   await clickTab(page, 'Reflect', mobile);
   await checkWorkspaceNavigation();
   await openWorkspace('Gratitude Lens');
-  await openWorkspace('Formation');
   if (await openWorkspace('Reflection Journal') && !await page.locator('#reflect-journal').isVisible()) {
     failures.push('reflection journal destination is not visible');
   }
@@ -659,7 +658,7 @@ async function checkFeatureDiscovery(page, mobile) {
 
   if (await openWorkspace('Bible')) {
     const bible = page.getByRole('tabpanel', { name: 'Bible', exact: true });
-    const search = bible.getByRole('textbox', { name: 'Search books…', exact: true });
+    const search = bible.getByRole('searchbox', { name: 'Search books…', exact: true });
     const chapterUrl = (url) => url.pathname === '/api/bible'
       && url.searchParams.get('book') === 'Genesis' && url.searchParams.get('chapter') === '1';
     await page.route(chapterUrl, (route) => route.fulfill({
@@ -668,19 +667,25 @@ async function checkFeatureDiscovery(page, mobile) {
     try {
       await search.fill('Genesis');
       await search.blur();
-      await bible.getByRole('button', { name: 'Genesis', exact: true }).click();
+      await bible.getByRole('button', { name: 'Genesis 1', exact: true }).click();
       const verse = bible.locator('#verse-1');
       await verse.waitFor({ timeout: 5000 });
-      const fontSize = await verse.locator('p').evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+      const fontSize = await verse.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
       if (fontSize < 17) failures.push(`Bible verse text below 17px: ${fontSize}`);
-      const highlights = verse.getByRole('group', { name: 'Highlight', exact: true }).getByRole('button');
+      // Verses are inline spans; tapping one opens the selection toolbar (portaled outside the panel) with the highlight swatches.
+      await verse.click();
+      const highlights = page.getByRole('group', { name: 'Highlight', exact: true }).getByRole('button', { name: /^Highlight: / });
+      await highlights.first().waitFor({ timeout: 5000 });
       const sizes = await highlights.evaluateAll((buttons) => buttons.map((button) => {
         const { width, height } = button.getBoundingClientRect();
         return Math.min(width, height);
       }));
       if (sizes.length !== 4 || sizes.some((size) => size < 44)) failures.push('Bible highlight controls unavailable or smaller than 44px');
       await highlights.first().click();
+      await verse.click();
+      await highlights.first().waitFor({ timeout: 5000 });
       if (await highlights.first().getAttribute('aria-pressed') !== 'true') failures.push('Bible highlight selection was not announced');
+      await page.getByRole('button', { name: 'Clear selection', exact: true }).click().catch(() => undefined);
     } catch (error) {
       failures.push(`Bible reader check failed: ${error.message.split('\n')[0]} (${(await bible.innerText().catch(() => '')).slice(0, 240)})`);
     } finally {

@@ -45,7 +45,7 @@ test("account deletion confirmation receives focus on touch devices", async () =
   assert.match(modal, /height: visualViewportFrame\?\.height/);
   assert.match(modal, /scrollIntoView\(\{ block: "center", behavior: "smooth" \}\)/);
   assert.match(modal, /className="relative flex items-start gap-3 pr-16"/);
-  assert.match(modal, /className="!right-0 !top-0 size-9"/);
+  assert.match(modal, /className="!right-0 !top-0"/);
   assert.doesNotMatch(modal, /autoFocus=\{shouldAutoFocusOnThisDevice\(\)\}/);
 });
 
