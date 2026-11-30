@@ -36,6 +36,6 @@ test("first sign-in migrates local preferences instead of applying server defaul
   assert.match(app, /useState<SavedScripture\[\]>\(\(\) => storedSavedScriptures\(\)\)/);
   assert.match(app, /method: "PATCH"/);
   assert.match(route, /export async function PATCH/);
-  assert.match(route, /personalization = EXCLUDED\.personalization/);
+  assert.match(route, /personalization = COALESCE\(user_preferences\.personalization, '\{\}'::jsonb\) \|\| EXCLUDED\.personalization/);
   assert.match(db, /personalization JSONB NOT NULL DEFAULT '\{\}'::jsonb/);
 });

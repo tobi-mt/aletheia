@@ -24,7 +24,7 @@ import {
 } from "@/components/surfaces/surface-primitives";
 import { Capacitor, SystemBars, SystemBarsStyle, type PluginListenerHandle } from "@capacitor/core";
 import { assignExperimentVariant, readExperimentVariant } from "@/lib/product-experiments";
-import { recommendAnswerNextAction } from "@/lib/answer-next-action";
+import { answerNextActionReasonKeys, recommendAnswerNextAction } from "@/lib/answer-next-action";
 import type { ModeFitPolicy } from "@/lib/mode-fit-rollout";
 import { App } from "@capacitor/app";
 import { PushNotifications } from "@capacitor/push-notifications";
@@ -42,7 +42,10 @@ import {
   Lock,
   UserPlus,
   Feather,
+  Fingerprint,
+  ScanFace,
   HandHeart,
+  Heart,
   Home,
   Mail,
   MapPin,
@@ -175,6 +178,7 @@ import { MilestoneCelebrationLayer, useMilestoneCelebration, type CelebrationAna
 import { STREAK_MILESTONES, formatStreak, type StreakData } from "@/lib/streak-shared";
 import type { BibleStudyData } from "@/lib/bible-study";
 import { REMINDERS_CARD_DISMISS_STORAGE_PREFIX, shouldShowRemindersReenableCard } from "@/lib/reminders-reenable-card";
+import { BIOMETRIC_CARD_DISMISS_STORAGE_PREFIX, shouldShowBiometricReenableCard } from "@/lib/biometric-reenable-card";
 import { wisdomListenDecisionNote, wisdomListenReflectionBody, type WisdomListenResult } from "@/lib/wisdom-listen";
 import {
   advanceGuidedJourney,
@@ -5624,6 +5628,9 @@ export function AletheiaApp({
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [notificationTiming, setNotificationTiming] = useState<NotificationTiming>(DEFAULT_NOTIFICATION_TIMING);
   const [, setRemindersCardDismissVersion] = useState(0);
+  const [, setBiometricCardDismissVersion] = useState(0);
+  // Account-level memory that biometric lock was used; null until account preferences load.
+  const [accountBiometricLockUsed, setAccountBiometricLockUsed] = useState<boolean | null>(null);
   const [wisdomDecisions, setWisdomDecisions] = useState<WisdomDecision[]>([]);
   const [decisionEvents, setDecisionEvents] = useState<DecisionEvent[]>([]);
   const [timelineInsight, setTimelineInsight] = useState<TimelineInsight>({
@@ -6176,6 +6183,10 @@ export function AletheiaApp({
       biometricBackgroundedAtRef.current = null;
       setBiometricLock(next);
       setBiometricLockState("unlocked");
+      setAccountBiometricLockUsed(next.enabled);
+      if (user) {
+        void fetch("/api/preferences", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personalization: { biometricLockUsed: next.enabled } }) }).catch(() => undefined);
+      }
       setWorkflowNotice({
         id: crypto.randomUUID(),
         title: enabled ? ts("biometric.enabledTitle") : ts("biometric.disabledTitle"),
@@ -6192,7 +6203,7 @@ export function AletheiaApp({
     } finally {
       setBiometricLockBusy(false);
     }
-  }, [ts]);
+  }, [ts, user]);
   const apiErrorKeyMap: Record<string, string> = {
     sign_in_required: "notifications.apiSignInRequired",
     rate_limited: "notifications.apiRateLimited",
@@ -7523,7 +7534,7 @@ export function AletheiaApp({
     const preferencesData = await readJsonOrFallback(
       preferencesResponse.status === "fulfilled" ? preferencesResponse.value : null,
       { preferences: defaultPreferences, persisted: false }
-    ) as { preferences: UserPreferences; personalization?: { theme?: ThemePreference; selectedVoice?: string | null; focusIntentions?: string[] }; persisted?: boolean };
+    ) as { preferences: UserPreferences; personalization?: { theme?: ThemePreference; selectedVoice?: string | null; focusIntentions?: string[]; biometricLockUsed?: boolean }; persisted?: boolean };
     const contextData = await readJsonOrFallback(
       contextResponse.status === "fulfilled" ? contextResponse.value : null,
       { context: defaultManualContext }
@@ -7577,6 +7588,7 @@ export function AletheiaApp({
       setPreferences(localPreferences);
       void fetch("/api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(localPreferences) }).catch(() => undefined);
     }
+    setAccountBiometricLockUsed(preferencesData.personalization?.biometricLockUsed === true);
     if (preferencesData.persisted && preferencesData.personalization && Object.keys(preferencesData.personalization).length > 0) {
       const accountPersonalization = preferencesData.personalization;
       if (accountPersonalization.theme) setThemePreference(accountPersonalization.theme);
@@ -8673,6 +8685,37 @@ export function AletheiaApp({
     dismissedAt: user ? readPushStorage(REMINDERS_CARD_DISMISS_STORAGE_PREFIX + user.id) : null,
     now: Date.now(),
   }) && (isNativePushShell() || ("PushManager" in window && "Notification" in window));
+
+  const showBiometricReenableCard = shouldShowBiometricReenableCard({
+    signedIn: Boolean(user),
+    nativeSupported: supportsNativeBiometricLock(),
+    deviceAvailable: biometricLock.available,
+    deviceEnabled: biometricLock.enabled,
+    accountUsedLock: accountBiometricLockUsed,
+    remindersCardVisible: showRemindersReenableCard,
+    dismissedAt: user ? readPushStorage(BIOMETRIC_CARD_DISMISS_STORAGE_PREFIX + user.id) : null,
+    now: Date.now(),
+  });
+
+  function dismissBiometricReenableCard() {
+    if (!user) return;
+    writePushStorage(BIOMETRIC_CARD_DISMISS_STORAGE_PREFIX + user.id, new Date().toISOString());
+    setBiometricCardDismissVersion((version) => version + 1);
+    trackClientEvent("biometric_reenable_card_dismissed");
+  }
+
+  // Lock enabled before the account remembered it: record it so a future reinstall can offer it again.
+  const biometricBackfillUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || !biometricLock.enabled || accountBiometricLockUsed !== false) return;
+    if (biometricBackfillUserRef.current === user.id) return;
+    biometricBackfillUserRef.current = user.id;
+    void fetch("/api/preferences", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personalization: { biometricLockUsed: true } }) })
+      .then((response) => {
+        if (response.ok) setAccountBiometricLockUsed(true);
+      })
+      .catch(() => undefined);
+  }, [accountBiometricLockUsed, biometricLock.enabled, user]);
 
   function dismissRemindersReenableCard() {
     if (!user) return;
@@ -10926,7 +10969,7 @@ function startFirstRunGuestFlow() {
       })(),
       ...analyticsQuestionMetadata(trimmed, questionMode),
     };
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", mode: questionMode, text: visibleQuestion?.trim() || trimmed };
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", mode: questionMode, text: visibleQuestion?.trim() || trimmed, createdAt: new Date().toISOString() };
     const registerAutoFit = (reply: ChatMessage, persistedQuestionMessageId = userMessage.id) => {
       const switchedMode = reply.mode;
       if (!switchedMode || !(options.autoFit ?? autoFitEnabled)) return false;
@@ -11109,7 +11152,7 @@ function startFirstRunGuestFlow() {
         announceWorkflow(ts('notifications.answerUnavailable'), ts('notifications.answerUnavailableBody'), "warning");
         return;
       }
-      const reply: ChatMessage = { id: crypto.randomUUID(), role: "aletheia", mode: fallbackMode, text: fallback.text, sources: fallback.sources };
+      const reply: ChatMessage = { id: crypto.randomUUID(), role: "aletheia", mode: fallbackMode, text: fallback.text, sources: fallback.sources, createdAt: new Date().toISOString() };
       const autoSwitched = registerAutoFit(reply);
       setMessages((current) =>
         current.map((message) =>
@@ -12359,32 +12402,17 @@ function startFirstRunGuestFlow() {
         visual: normalizeGratitudeVisual(visual),
       };
       const nextEntries = [entry, ...gratitudeEntries].slice(0, MAX_GRATITUDE_ENTRIES);
-      let persistedEntries = nextEntries;
 
-      if (user && GRATITUDE_SYNC_ENABLED) {
-        setGratitudeSyncStatus("syncing");
-        try {
-          const response = await fetch("/api/gratitude", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ entry }),
-          });
-          if (response.ok) {
-            const data = (await response.json()) as { entries?: GratitudeEntry[] };
-            if (Array.isArray(data.entries)) {
-              persistedEntries = data.entries;
-            }
-            setGratitudeSyncStatus("synced");
-          } else {
-            setGratitudeSyncStatus("failed");
-          }
-        } catch {
-          setGratitudeSyncStatus("failed");
-        }
+      // Local-first: the device copy is the source of truth for feedback; account sync must never block saving.
+      const stored = await persistGratitudeEntries(nextEntries);
+      if (!stored.stored) {
+        announceWorkflow(ts('notifications.gratitudeSaveFailed'), ts('notifications.gratitudeSaveFailedBody'), "warning");
+        return false;
       }
-
-      setGratitudeEntries(persistedEntries);
-      const stored = await persistGratitudeEntries(persistedEntries);
+      setGratitudeEntries((current) => [entry, ...current.filter((item) => item.id !== entry.id)].slice(0, MAX_GRATITUDE_ENTRIES));
+      if (user && GRATITUDE_SYNC_ENABLED) {
+        void syncNewGratitudeEntry(entry);
+      }
       trackClientEvent("gratitude_entry_created", {
         has_place: Boolean(cleanPlace),
         source,
@@ -12394,11 +12422,11 @@ function startFirstRunGuestFlow() {
         has_emoji: Boolean(entry.visual?.emoji),
       });
       announceWorkflow(
-        stored.stored ? ts('notifications.gratitudeSavedLocally') : ts('notifications.gratitudeSaveFailed'),
-        stored.stored ? ts('notifications.gratitudeSavedLocallyBody') : ts('notifications.gratitudeSaveFailedBody'),
-        stored.stored ? "success" : "warning"
+        ts('notifications.gratitudeSavedLocally'),
+        ts('notifications.gratitudeSavedLocallyBody'),
+        "success"
       );
-      return stored.stored;
+      return true;
     } catch (error) {
       announceWorkflow(
         ts('notifications.gratitudeSaveFailed'),
@@ -12406,6 +12434,39 @@ function startFirstRunGuestFlow() {
         "error"
       );
       return false;
+    }
+  }
+
+  async function syncNewGratitudeEntry(entry: GratitudeEntry) {
+    setGratitudeSyncStatus("syncing");
+    try {
+      const response = await fetch("/api/gratitude", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entry }),
+      });
+      if (!response.ok) {
+        setGratitudeSyncStatus("failed");
+        return;
+      }
+      const data = (await response.json()) as { entries?: GratitudeEntry[] };
+      if (Array.isArray(data.entries)) {
+        const serverEntries = data.entries;
+        // Bring in entries saved on other devices without dropping anything captured here while the request was in flight.
+        setGratitudeEntries((current) => {
+          const knownIds = new Set(current.map((item) => item.id));
+          const remoteOnly = serverEntries.filter((item) => !knownIds.has(item.id));
+          if (!remoteOnly.length) return current;
+          const merged = [...current, ...remoteOnly]
+            .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+            .slice(0, MAX_GRATITUDE_ENTRIES);
+          void persistGratitudeEntries(merged);
+          return merged;
+        });
+      }
+      setGratitudeSyncStatus("synced");
+    } catch {
+      setGratitudeSyncStatus("failed");
     }
   }
 
@@ -13497,7 +13558,7 @@ function startFirstRunGuestFlow() {
               aria-haspopup="dialog"
               onClick={openQuickGratitudeFromHeader}
             >
-              <HandHeart size={15} aria-hidden="true" />
+              <GratitudeCaptureIcon size={15} theme={theme} showCamera={!capturedGratitudeToday} />
               {capturedGratitudeToday ? <GratitudeCapturedBadge theme={theme} /> : null}
             </button>
           </div>
@@ -13556,7 +13617,7 @@ function startFirstRunGuestFlow() {
               aria-haspopup="dialog"
               onClick={openQuickGratitudeFromHeader}
             >
-              <HandHeart size={17} aria-hidden="true" />
+              <GratitudeCaptureIcon size={17} theme={theme} showCamera={!capturedGratitudeToday} />
               {capturedGratitudeToday ? <GratitudeCapturedBadge theme={theme} /> : null}
             </button>
             <button
@@ -13669,6 +13730,19 @@ function startFirstRunGuestFlow() {
                           void enableNotifications();
                         }}
                         onDismiss={dismissRemindersReenableCard}
+                      />
+                    ) : null}
+                    {showBiometricReenableCard ? (
+                      <BiometricReenableCard
+                        busy={biometricLockBusy}
+                        biometryType={biometricLock.biometryType}
+                        theme={theme}
+                        ts={ts}
+                        onEnable={() => {
+                          trackClientEvent("biometric_reenable_card_enable");
+                          void updateBiometricLock(true);
+                        }}
+                        onDismiss={dismissBiometricReenableCard}
                       />
                     ) : null}
                     <ScreenTabs
@@ -14090,7 +14164,7 @@ function startFirstRunGuestFlow() {
         borderRadius: "calc(var(--aletheia-bottom-nav-radius, 1.75) * 1rem)",
         padding: "calc(var(--aletheia-bottom-nav-pad-y, 0.6) * 1rem) calc(var(--aletheia-bottom-nav-pad-x, 0.85) * 1rem)",
       }}>
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-5 gap-1 max-[359px]:gap-0.5">
           <MobileNav active={activeView === "companion"} icon={Home} label={ui.nav.companion} onClick={() => showView("companion")} theme={theme} />
           <MobileNav active={activeView === "decisions"} icon={FileText} label={ui.decideShort} onClick={() => showView("decisions")} theme={theme} />
           <MobileNav active={activeView === "reflect"} icon={Feather} label={ui.nav.reflect} onClick={() => showView("reflect")} theme={theme} />
@@ -14694,7 +14768,7 @@ function MobileNav({
     <button
       type="button"
       onClick={handleClick}
-      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[1.8rem] border px-1 py-1 text-[10px] leading-tight sm:text-xs transition-colors ${
+      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[1.8rem] border px-1 py-1 text-[10px] leading-tight max-[359px]:px-0.5 max-[359px]:text-[9px] sm:text-xs transition-colors ${
         active ? "font-bold" : "font-semibold"
       }`}
       style={{
@@ -14715,7 +14789,8 @@ function MobileNav({
       ) : (
         <Icon size={17} />
       )}
-      <span className="max-w-full break-words text-center">{label}</span>
+      {/* Words never split at arbitrary letters; localized hyphenation is the last resort on very narrow phones. */}
+      <span className="max-w-full text-center [hyphens:auto] [overflow-wrap:normal]">{label}</span>
     </button>
   );
 }
@@ -15329,6 +15404,54 @@ function RemindersReenableCard({
   );
 }
 
+function BiometricReenableCard({
+  busy,
+  biometryType,
+  theme,
+  ts,
+  onEnable,
+  onDismiss,
+}: {
+  busy: boolean;
+  biometryType: BiometricLockState["biometryType"];
+  theme: ThemeColors;
+  ts: (key: string) => string;
+  onEnable: () => void;
+  onDismiss: () => void;
+}) {
+  const Icon = biometryType === "face" ? ScanFace : Fingerprint;
+  return (
+    <section
+      aria-labelledby="biometric-reenable-title"
+      className="mb-3 flex items-start gap-3 rounded-2xl border px-4 py-3 sm:mb-4"
+      style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard, color: theme.textPrimary }}
+    >
+      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full" style={{ backgroundColor: theme.primary + "1f", color: theme.primary }} aria-hidden="true">
+        <Icon size={18} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 id="biometric-reenable-title" className="text-sm font-semibold leading-5">{ts("biometric.reenableTitle")}</h2>
+        <p className="mt-0.5 text-sm leading-5" style={{ color: theme.textSecondary }}>{ts("biometric.reenableBody")}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <button
+            type="button"
+            className="min-h-11 rounded-full px-4 text-sm font-semibold disabled:opacity-60"
+            style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }}
+            disabled={busy}
+            aria-busy={busy}
+            onClick={onEnable}
+          >
+            {ts("biometric.reenableCta")}
+          </button>
+          <button type="button" className="min-h-11 text-sm font-semibold" style={{ color: theme.textSecondary }} onClick={onDismiss}>
+            {ts("biometric.reenableDismiss")}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function HomeWelcomeHeader({
   currentLocalMonth,
   currentLocalHour,
@@ -15482,7 +15605,7 @@ function HomeDashboard({
       : kind === "reflection" ? Feather
         : kind === "counsel" ? Users
           : kind === "reminder" ? Bell
-            : kind === "gratitude" ? HandHeart
+            : kind === "gratitude" ? Heart
               : kind === "scripture" ? BookOpen
                 : Sprout;
   const primaryAction = nextWiseStep
@@ -29172,8 +29295,23 @@ function CurrentCounselCard({
       })
     : null;
   const recommendedAction = question && !isThinking
-    ? recommendAnswerNextAction(question, exchange.answer.text)
+    ? recommendAnswerNextAction(question, {
+        mode: exchange.mode,
+        safeTopic: exchange.answer.intelligence?.safeTopic,
+      })
     : null;
+  const counselActions: Array<{ id: string; icon: typeof Compass; label: string; onClick: () => void }> = [
+    { id: "decision", icon: Compass, label: text.trackThisDecision!, onClick: () => onTrackDecision(exchange) },
+    { id: "reflection", icon: BookOpen, label: text.saveAsReflection!, onClick: () => onDraftReflection(exchange) },
+    { id: "counsel", icon: Users, label: text.createCounselSummary!, onClick: () => onCreateCounselSummary(exchange) },
+    { id: "deeper", icon: Compass, label: calmerActionCopy?.goDeeper ?? text.goDeeper!, onClick: () => onGoDeeper(exchange) },
+    { id: "wait", icon: Clock3, label: calmerActionCopy?.waitThreeDays ?? text.waitThreeDays!, onClick: () => onWait(exchange) },
+    { id: "card", icon: Share2, label: calmerActionCopy?.createAnswerCard ?? ts('labels.createAnswerCard'), onClick: () => onSharePostcard(exchange) },
+  ];
+  const featuredCounselAction = counselActions.find((action) => action.id === recommendedAction) ?? null;
+  const featuredCounselReason = recommendedAction ? ts(answerNextActionReasonKeys[recommendedAction]) : "";
+  // The featured step is never repeated in the rail below it.
+  const railCounselActions = counselActions.filter((action) => action.id !== featuredCounselAction?.id);
   const moreCounselRailRef = useRef<HTMLDivElement | null>(null);
   const moreCounselRailHasOverflow = useRailOverflowCue(moreCounselRailRef, showDecisionActions, [showDecisionActions, exchange.id]);
   const lensLabel = exchangeModeProfile.displayLabel ?? displayedMode;
@@ -29300,19 +29438,56 @@ function CurrentCounselCard({
       ) : null}
       {showDecisionActions ? (
         <>
-          <section className="mt-3 rounded-[1.1rem] border p-3.5" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated }}>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>
-              {ts("nextFaithfulStep")}
-            </p>
-            {recommendedAction === "wait" ? (
-              <CounselAction theme={theme} label={calmerActionCopy?.waitThreeDays ?? text.waitThreeDays!} onClick={() => onWait(exchange)} />
-            ) : recommendedAction === "counsel" ? (
-              <CounselAction theme={theme} label={text.createCounselSummary!} onClick={() => onCreateCounselSummary(exchange)} />
-            ) : recommendedAction === "decision" ? (
-              <CounselAction theme={theme} label={text.trackThisDecision!} onClick={() => onTrackDecision(exchange)} />
-            ) : (
-              <CounselAction theme={theme} label={text.saveAsReflection!} onClick={() => onDraftReflection(exchange)} />
-            )}
+          <section className="mt-3 rounded-[1.35rem] border p-3.5 sm:p-4" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }} aria-label={ts('labels.moreCounselOptions')}>
+            {featuredCounselAction ? (
+              <button
+                type="button"
+                onClick={featuredCounselAction.onClick}
+                data-testid="next-faithful-step"
+                data-next-action={featuredCounselAction.id}
+                className="group flex w-full items-center gap-3 rounded-[1.1rem] border p-3 text-left transition duration-200 ease-out active:scale-[0.99] hover:shadow-[0_10px_24px_rgba(7,10,8,0.1)]"
+                style={{
+                  borderColor: theme.borderMedium,
+                  background: `linear-gradient(135deg, color-mix(in srgb, ${theme.accentGold} 10%, ${theme.bgInput}), ${theme.bgInput})`,
+                  color: theme.textPrimary,
+                }}
+              >
+                <span
+                  className="grid size-11 shrink-0 place-items-center rounded-[0.9rem] border"
+                  style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: accessibleAccentText(theme) }}
+                  aria-hidden="true"
+                >
+                  <featuredCounselAction.icon size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: theme.accentGold }}>
+                    {ts("nextFaithfulStep")}
+                  </span>
+                  <span className="mt-0.5 block break-words text-[0.95rem] font-semibold leading-5">
+                    {featuredCounselAction.label}
+                  </span>
+                  {featuredCounselReason ? (
+                    <span className="mt-1 block break-words text-xs leading-5" style={{ color: theme.textSecondary }}>
+                      {featuredCounselReason}
+                    </span>
+                  ) : null}
+                </span>
+                <ArrowUpRight size={17} className="shrink-0 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" style={{ color: theme.textSecondary }} aria-hidden="true" />
+              </button>
+            ) : null}
+            <div className={`${featuredCounselAction ? "mt-4" : ""} flex items-start justify-between gap-3`}>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: theme.accentGold }}>
+                  {ts('labels.moreCounselOptions')}
+                </p>
+              </div>
+              {moreCounselRailHasOverflow ? <ChevronRight size={15} style={{ color: theme.accentGold, opacity: 0.76 }} /> : <span className="rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}>{ts('showDetails')}</span>}
+            </div>
+            <div ref={moreCounselRailRef} className="mt-3 flex min-w-0 snap-x gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {railCounselActions.map((action) => (
+                <CounselRailAction key={action.id} theme={theme} ts={ts} icon={action.icon} label={action.label} onClick={action.onClick} />
+              ))}
+            </div>
           </section>
           {!signedIn ? (
             <div className="mt-3 flex flex-col gap-3 rounded-[1rem] border p-3 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
@@ -29332,24 +29507,6 @@ function CurrentCounselCard({
               </button>
             </div>
           ) : null}
-          <section className="mt-3 rounded-[1.35rem] border p-3.5 sm:p-4" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: theme.accentGold }}>
-                  {ts('labels.moreCounselOptions')}
-                </p>
-              </div>
-              {moreCounselRailHasOverflow ? <ChevronRight size={15} style={{ color: theme.accentGold, opacity: 0.76 }} /> : <span className="rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}>{ts('showDetails')}</span>}
-            </div>
-            <div ref={moreCounselRailRef} className="mt-3 flex min-w-0 snap-x gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <CounselRailAction theme={theme} ts={ts} icon={Compass} label={text.trackThisDecision!} onClick={() => onTrackDecision(exchange)} />
-              <CounselRailAction theme={theme} ts={ts} icon={BookOpen} label={text.saveAsReflection!} onClick={() => onDraftReflection(exchange)} />
-              <CounselRailAction theme={theme} ts={ts} icon={Users} label={text.createCounselSummary!} onClick={() => onCreateCounselSummary(exchange)} />
-              <CounselRailAction theme={theme} ts={ts} icon={Compass} label={calmerActionCopy?.goDeeper ?? text.goDeeper!} onClick={() => onGoDeeper(exchange)} />
-              <CounselRailAction theme={theme} ts={ts} icon={Clock3} label={calmerActionCopy?.waitThreeDays ?? text.waitThreeDays!} onClick={() => onWait(exchange)} />
-              <CounselRailAction theme={theme} ts={ts} icon={Share2} label={calmerActionCopy?.createAnswerCard ?? ts('labels.createAnswerCard')} onClick={() => onSharePostcard(exchange)} />
-            </div>
-          </section>
 
           <AnswerFeedback
             theme={theme}
@@ -29465,19 +29622,6 @@ function AnswerFeedback({
         </div>
       ) : null}
     </div>
-  );
-}
-
-function CounselAction({ theme, label, onClick }: { theme: ThemeColors; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-full border px-2.5 py-1.5 text-xs font-semibold transition"
-      style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated, color: theme.textPrimary }}
-    >
-      {label}
-    </button>
   );
 }
 
@@ -31267,7 +31411,7 @@ function ReflectPanel({
         layout="workspace"
         panelId="reflect-workspace-panel"
         tabs={[
-          { key: "gratitude", label: ts('labels.gratitudeLens'), icon: HandHeart },
+          { key: "gratitude", label: ts('labels.gratitudeLens'), icon: Heart },
           { key: "journal", label: ts('labels.reflectionJournal'), icon: Feather },
         ]}
       />
@@ -31535,6 +31679,31 @@ function GratitudeEntryModal({
   );
 }
 
+// Heart with a small camera badge: gratitude captured as a photo, distinct from HandHeart (giving/support).
+function GratitudeCaptureIcon({ size, theme, showCamera }: { size: number; theme: ThemeColors; showCamera: boolean }) {
+  const badgeSize = Math.round(size * 0.68);
+  return (
+    <span aria-hidden="true" className="relative inline-grid place-items-center" style={{ width: size, height: size }}>
+      <Heart size={size} strokeWidth={2} />
+      {showCamera ? (
+        <span
+          className="pointer-events-none absolute grid place-items-center rounded-full"
+          style={{
+            width: badgeSize,
+            height: badgeSize,
+            right: -Math.round(size * 0.38),
+            bottom: -Math.round(size * 0.3),
+            backgroundColor: theme.bgCard,
+            boxShadow: `0 0 0 1px ${theme.bgCard}`,
+          }}
+        >
+          <Camera size={Math.max(8, badgeSize - 3)} strokeWidth={2.5} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function GratitudeCapturedBadge({ theme }: { theme: ThemeColors }) {
   return (
     <span
@@ -31570,6 +31739,7 @@ function QuickGratitudeSheet({
   const [isPreparingImage, setIsPreparingImage] = useState(false);
   const [imagePreparationFailed, setImagePreparationFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imagePreparationRequestRef = useRef(0);
 
@@ -31605,6 +31775,7 @@ function QuickGratitudeSheet({
     const requestId = imagePreparationRequestRef.current + 1;
     imagePreparationRequestRef.current = requestId;
     setImagePreparationFailed(false);
+    setSaveFailed(false);
     setIsPreparingImage(true);
     try {
       const preparedFile = await resizeLocalImageFile(file);
@@ -31641,6 +31812,7 @@ function QuickGratitudeSheet({
     setNote("");
     setIsPreparingImage(false);
     setImagePreparationFailed(false);
+    setSaveFailed(false);
   };
 
   const canSave = Boolean(imageFile) && note.trim().length > 0 && !isPreparingImage && !isSaving;
@@ -31650,14 +31822,21 @@ function QuickGratitudeSheet({
       return;
     }
     setIsSaving(true);
+    setSaveFailed(false);
+    let saved = false;
     try {
-      const saved = await onSave(imageFile, note);
-      if (saved) {
-        resetDraft();
-        onClose();
-      }
+      saved = await onSave(imageFile, note);
+    } catch {
+      saved = false;
     } finally {
       setIsSaving(false);
+    }
+    if (saved) {
+      resetDraft();
+      onClose();
+    } else {
+      // Global toasts sit beneath this sheet, so failures must be shown inside it.
+      setSaveFailed(true);
     }
   };
 
@@ -31717,7 +31896,7 @@ function QuickGratitudeSheet({
                 <Camera size={22} aria-hidden="true" />
               </span>
               <span className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
-                {isPreparingImage ? ts('labels.preparingPhoto') : ts('labels.chooseGratitudePhoto')}
+                {isPreparingImage ? ts('avatar.preparingPhoto') : ts('labels.chooseGratitudePhoto')}
               </span>
             </span>
           )}
@@ -31754,14 +31933,22 @@ function QuickGratitudeSheet({
         <p className="mt-2 text-xs leading-5" style={{ color: theme.textMuted }}>{ts('labels.gratitudePhotoPrivate')}</p>
 
         <div className="mt-3 grid gap-1.5">
+          {saveFailed ? (
+            <div className="rounded-2xl border px-3.5 py-2.5" role="alert" style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgInput }}>
+              <p className="text-sm font-semibold leading-5" style={{ color: theme.textPrimary }}>{ts('notifications.gratitudeSaveFailed')}</p>
+              <p className="mt-0.5 text-xs leading-5" style={{ color: theme.textSecondary }}>{ts('notifications.gratitudeSaveFailedBody')}</p>
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={submit}
             disabled={!canSave}
-            className="h-11 w-full rounded-full border px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
+            aria-busy={isSaving || isPreparingImage}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
             style={{ borderColor: theme.primary, backgroundColor: theme.primary, color: theme.textOnPrimary }}
           >
-            {isSaving || isPreparingImage ? ts('labels.preparingPhoto') : ts('labels.saveGratitude')}
+            {isSaving || isPreparingImage ? <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" /> : null}
+            {isSaving ? ts('labels.saving') : isPreparingImage ? ts('avatar.preparingPhoto') : ts('labels.saveGratitude')}
           </button>
           <button
             type="button"
@@ -32340,7 +32527,7 @@ function GratitudeLensPanel({
             style={{ backgroundColor: theme.primary, color: theme.textOnPrimary }}
           >
             <Plus size={16} />
-            {isSaving || isPreparingImage ? ts('labels.preparingPhoto') : ts('labels.saveGratitude')}
+            {isSaving ? ts('labels.saving') : isPreparingImage ? ts('avatar.preparingPhoto') : ts('labels.saveGratitude')}
           </button>
           <div className="mt-3 text-xs leading-5" style={{ color: theme.textMuted }}>
             <span>{ts('labels.privateByDefaultEyebrow')}</span>

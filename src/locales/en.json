@@ -802,7 +802,11 @@
     "lockTitle": "Unlock Aletheia",
     "lockBody": "Your private workspace is protected on this device.",
     "unlock": "Unlock",
-    "unlocking": "Checking…"
+    "unlocking": "Checking…",
+    "reenableTitle": "Biometric lock is off on this device",
+    "reenableBody": "You used biometric app lock before. Turn it on here to keep your private workspace protected.",
+    "reenableCta": "Turn on biometric lock",
+    "reenableDismiss": "Not now"
   },
   "guidedJourney": {
     "nudgeLabel": "A gentle Aletheia guide",
@@ -1543,6 +1547,10 @@
     "librarySections": "Library sections",
     "listening": "Listening",
     "moreCounselOptions": "More counsel options",
+    "nextStepReasonWait": "There's pressure in this. Give it a few days of prayer before you act.",
+    "nextStepReasonCounsel": "This touches people close to you. Bring a wise voice in before deciding.",
+    "nextStepReasonDecision": "There's a real choice here. Track it so you can weigh it honestly over time.",
+    "nextStepReasonReflection": "This is formation work. Write down what you're noticing so it can take root.",
     "moreHomeActions": "More home actions",
     "moreHomeActionsSummary": "Keep the remaining home action tucked away until you need a different next step.",
     "moreHomeOptions": "More options",

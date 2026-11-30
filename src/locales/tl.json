@@ -802,7 +802,11 @@
     "lockTitle": "I-unlock ang Aletheia",
     "lockBody": "Protektado ang pribado mong espasyo sa device na ito.",
     "unlock": "I-unlock",
-    "unlocking": "Sinusuri…"
+    "unlocking": "Sinusuri…",
+    "reenableTitle": "Naka-off ang biometric lock sa device na ito",
+    "reenableBody": "Gumamit ka na ng biometric na lock ng app dati. I-on ito rito para manatiling protektado ang pribado mong espasyo.",
+    "reenableCta": "I-on ang biometric lock",
+    "reenableDismiss": "Hindi muna"
   },
   "guidedJourney": {
     "nudgeLabel": "Isang banayad na gabay ng Aletheia", "progress": "Hiyas ngayong araw", "dismiss": "Isara at magpatuloy",
@@ -1507,6 +1511,10 @@
     "librarySections": "Mga seksyon ng aklatan",
     "listening": "Nakikinig",
     "moreCounselOptions": "Higit pang mga pagpipilian sa payo",
+    "nextStepReasonWait": "May presyon dito. Bigyan ito ng ilang araw ng panalangin bago kumilos.",
+    "nextStepReasonCounsel": "Apektado nito ang mga taong malapit sa iyo. Humingi ng matalinong payo bago magpasya.",
+    "nextStepReasonDecision": "May tunay na pagpili rito. Subaybayan ito para matimbang mo nang tapat sa paglipas ng panahon.",
+    "nextStepReasonReflection": "Bahagi ito ng iyong paghubog. Isulat ang napapansin mo para ito ay mag-ugat.",
     "moreHomeActions": "Higit pang mga aksyon sa bahay",
     "moreHomeActionsSummary": "Panatilihing nakatago ang natitirang pagkilos sa bahay hanggang sa kailangan mo ng ibang susunod na hakbang.",
     "moreHomeOptions": "Higit pang mga pagpipilian",

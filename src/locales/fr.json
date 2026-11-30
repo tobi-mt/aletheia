@@ -802,7 +802,11 @@
     "lockTitle": "Déverrouiller Aletheia",
     "lockBody": "Votre espace privé est protégé sur cet appareil.",
     "unlock": "Déverrouiller",
-    "unlocking": "Vérification…"
+    "unlocking": "Vérification…",
+    "reenableTitle": "Le verrou biométrique est désactivé sur cet appareil",
+    "reenableBody": "Vous utilisiez le verrou biométrique de l’app. Réactivez-le ici pour garder votre espace privé protégé.",
+    "reenableCta": "Activer le verrou biométrique",
+    "reenableDismiss": "Plus tard"
   },
   "guidedJourney": {
     "nudgeLabel": "Un guide Aletheia tout en douceur", "progress": "Le joyau du jour", "dismiss": "Fermer et continuer",
@@ -1507,6 +1511,10 @@
     "librarySections": "Sections de la bibliothèque",
     "listening": "Écoute",
     "moreCounselOptions": "Plus d’options de conseil",
+    "nextStepReasonWait": "Il y a de la pression ici. Accorde-toi quelques jours de prière avant d’agir.",
+    "nextStepReasonCounsel": "Cela touche des proches. Sollicite une voix sage avant de décider.",
+    "nextStepReasonDecision": "Il y a un vrai choix ici. Suis-le pour le peser honnêtement dans le temps.",
+    "nextStepReasonReflection": "C’est un travail de formation. Note ce que tu remarques pour que cela prenne racine.",
     "moreHomeActions": "Plus d’actions d’accueil",
     "moreHomeActionsSummary": "Garde l’action d’accueil en réserve jusqu’à ce que tu aies besoin d’un autre pas.",
     "moreHomeOptions": "Plus d’options",

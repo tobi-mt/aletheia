@@ -847,22 +847,22 @@ export default function BibleReader({
 
   return (
     <div ref={rootRef} className="scroll-mt-24" dir={isRtl ? "rtl" : "ltr"}>
-      <div ref={toolbarRef} className="flex items-center gap-2">
+      <div ref={toolbarRef} className="flex items-center gap-2 max-[379px]:gap-1.5">
         <button
           type="button"
           onClick={() => setShowNavigator(true)}
-          className="inline-flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full border px-4 text-start transition active:scale-[0.99]"
+          className="inline-flex h-12 min-w-0 flex-1 items-center gap-2 rounded-full border px-4 text-start transition active:scale-[0.99] max-[379px]:gap-1 max-[379px]:px-3"
           style={pillStyle}
           aria-label={`${ui.selectBook}: ${chapterTitle}`}
         >
-          <span className="truncate text-[1.02rem] font-semibold tracking-[-0.01em]">{chapterTitle}</span>
+          <span className="truncate text-[1.02rem] font-semibold tracking-[-0.01em] max-[379px]:text-[0.95rem]">{chapterTitle}</span>
           <ChevronDown size={16} aria-hidden="true" className="shrink-0" style={{ color: theme.textMuted }} />
         </button>
         {onTranslationChange ? (
           <button
             type="button"
             onClick={() => setShowTranslations(true)}
-            className="inline-flex h-12 shrink-0 items-center gap-1 rounded-full border ps-3.5 pe-2.5 text-[0.72rem] font-semibold uppercase tracking-[0.1em] transition active:scale-95"
+            className="inline-flex h-12 shrink-0 items-center gap-1 rounded-full border ps-3.5 pe-2.5 text-[0.72rem] font-semibold uppercase tracking-[0.1em] transition active:scale-95 max-[379px]:ps-2.5 max-[379px]:pe-1.5 max-[379px]:tracking-[0.06em]"
             style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}
             aria-label={`${copy.changeTranslation}: ${bibleTranslations[preferences.bibleTranslation]?.label ?? preferences.bibleTranslation}`}
             aria-haspopup="dialog"
@@ -886,7 +886,7 @@ export default function BibleReader({
             type="button"
             onClick={listenToChapter}
             disabled={!chapterData && !isListening}
-            className="grid size-12 shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-40"
+            className="grid size-12 shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-40 max-[379px]:size-11"
             style={isListening ? { borderColor: theme.primary, backgroundColor: theme.primary, color: theme.textOnPrimary } : pillStyle}
             aria-label={isListening ? copy.stopListening : copy.listen}
             title={isListening ? copy.stopListening : copy.listen}
@@ -897,7 +897,7 @@ export default function BibleReader({
         <button
           type="button"
           onClick={() => setShowSettings(true)}
-          className="grid size-12 shrink-0 place-items-center rounded-full border transition active:scale-95"
+          className="grid size-12 shrink-0 place-items-center rounded-full border transition active:scale-95 max-[379px]:size-11"
           style={pillStyle}
           aria-label={copy.readingSettings}
           aria-haspopup="dialog"

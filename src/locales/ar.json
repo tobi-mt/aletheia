@@ -802,7 +802,11 @@
     "lockTitle": "فتح أليثيا",
     "lockBody": "مساحتك الخاصة محمية على هذا الجهاز.",
     "unlock": "فتح",
-    "unlocking": "جارٍ التحقق…"
+    "unlocking": "جارٍ التحقق…",
+    "reenableTitle": "القفل البيومتري متوقف على هذا الجهاز",
+    "reenableBody": "كنت تستخدم قفل التطبيق البيومتري من قبل. فعّله هنا لتبقى مساحتك الخاصة محمية.",
+    "reenableCta": "تفعيل القفل البيومتري",
+    "reenableDismiss": "ليس الآن"
   },
   "guidedJourney": {
     "nudgeLabel": "دليل لطيف من أليثيا", "progress": "جوهرة اليوم", "dismiss": "إغلاق ومتابعة",
@@ -1507,6 +1511,10 @@
     "librarySections": "أقسام المكتبة",
     "listening": "الاستماع",
     "moreCounselOptions": "مزيد من خيارات المشورة",
+    "nextStepReasonWait": "هناك ضغط في هذا الأمر. امنحه بضعة أيام من الصلاة قبل أن تتصرف.",
+    "nextStepReasonCounsel": "هذا يمسّ أشخاصًا قريبين منك. استعن بصوت حكيم قبل أن تقرر.",
+    "nextStepReasonDecision": "هناك اختيار حقيقي هنا. تابعه لتزنه بصدق مع مرور الوقت.",
+    "nextStepReasonReflection": "هذا عمل تكويني. دوّن ما تلاحظه لكي يتأصل فيك.",
     "moreHomeActions": "مزيد من إجراءات الرئيسية",
     "moreHomeActionsSummary": "أبقِ إجراء الرئيسية المتبقي جانبًا حتى تحتاج إلى خطوة تالية مختلفة.",
     "moreHomeOptions": "مزيد من الخيارات",

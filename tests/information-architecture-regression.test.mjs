@@ -51,7 +51,10 @@ test("primary navigation restores orientation without truncating the narrow bran
 
 test("navigation and counsel selection controls keep their full context visible", () => {
   const mobileNav = app.slice(app.indexOf("function MobileNav"), app.indexOf("function WorkspaceLayout"));
-  assert.match(mobileNav, /break-words text-center/);
+  // Labels wrap at word boundaries (localized hyphenation as the last resort), never mid-word or truncated.
+  assert.match(mobileNav, /text-center \[hyphens:auto\] \[overflow-wrap:normal\]/);
+  assert.doesNotMatch(mobileNav, /<span className="[^"]*break-words[^"]*">\{label\}/);
+  assert.match(mobileNav, /max-\[359px\]:text-\[9px\]/);
   assert.doesNotMatch(mobileNav, /truncate/);
 
   const decisionShare = app.slice(app.indexOf("function CounselDecisionShareRail"), app.indexOf("function CounselVoiceCard"));

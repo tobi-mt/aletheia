@@ -802,7 +802,11 @@
     "lockTitle": "Aletheia entsperren",
     "lockBody": "Dein privater Bereich ist auf diesem Gerät geschützt.",
     "unlock": "Entsperren",
-    "unlocking": "Wird geprüft…"
+    "unlocking": "Wird geprüft…",
+    "reenableTitle": "Biometrische Sperre ist auf diesem Gerät aus",
+    "reenableBody": "Du hast die biometrische App-Sperre bisher genutzt. Aktiviere sie hier, damit dein privater Bereich geschützt bleibt.",
+    "reenableCta": "Biometrische Sperre aktivieren",
+    "reenableDismiss": "Nicht jetzt"
   },
   "guidedJourney": {
     "nudgeLabel": "Ein sanfter Aletheia-Wegweiser", "progress": "Heutiges Juwel", "dismiss": "Schließen und fortfahren",
@@ -1507,6 +1511,10 @@
     "librarySections": "Bibliotheksbereiche",
     "listening": "Wird angehört",
     "moreCounselOptions": "Weitere Ratsoptionen",
+    "nextStepReasonWait": "Hier ist Druck im Spiel. Nimm dir ein paar Tage zum Beten, bevor du handelst.",
+    "nextStepReasonCounsel": "Das betrifft Menschen, die dir nahestehen. Hol dir vor der Entscheidung eine weise Stimme dazu.",
+    "nextStepReasonDecision": "Hier steht eine echte Entscheidung an. Verfolge sie, um sie mit der Zeit ehrlich abzuwägen.",
+    "nextStepReasonReflection": "Hier geht es um innere Formung. Schreib auf, was du bemerkst, damit es Wurzeln schlagen kann.",
     "moreHomeActions": "Weitere Startaktionen",
     "moreHomeActionsSummary": "Halte die Startaktion verborgen, bis du einen anderen nächsten Schritt brauchst.",
     "moreHomeOptions": "Weitere Optionen",

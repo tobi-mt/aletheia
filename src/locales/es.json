@@ -802,7 +802,11 @@
     "lockTitle": "Desbloquear Aletheia",
     "lockBody": "Tu espacio privado está protegido en este dispositivo.",
     "unlock": "Desbloquear",
-    "unlocking": "Comprobando…"
+    "unlocking": "Comprobando…",
+    "reenableTitle": "El bloqueo biométrico está desactivado en este dispositivo",
+    "reenableBody": "Antes usabas el bloqueo biométrico de la app. Actívalo aquí para mantener protegido tu espacio privado.",
+    "reenableCta": "Activar bloqueo biométrico",
+    "reenableDismiss": "Ahora no"
   },
   "guidedJourney": {
     "nudgeLabel": "Una guía amable de Aletheia", "progress": "La gema de hoy", "dismiss": "Cerrar y continuar",
@@ -1507,6 +1511,10 @@
     "librarySections": "Secciones de la biblioteca",
     "listening": "Escuchando",
     "moreCounselOptions": "Más opciones de consejo",
+    "nextStepReasonWait": "Hay presión en esto. Dale unos días de oración antes de actuar.",
+    "nextStepReasonCounsel": "Esto toca a personas cercanas. Busca una voz sabia antes de decidir.",
+    "nextStepReasonDecision": "Aquí hay una decisión real. Regístrala para sopesarla con honestidad con el tiempo.",
+    "nextStepReasonReflection": "Esto es parte de tu formación. Escribe lo que estás notando para que eche raíces.",
     "moreHomeActions": "Más acciones de inicio",
     "moreHomeActionsSummary": "Mantén guardada la acción restante de Inicio hasta que necesites otro siguiente paso.",
     "moreHomeOptions": "Más opciones",

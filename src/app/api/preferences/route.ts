@@ -55,13 +55,15 @@ export async function PATCH(request: Request) {
   if (!parsed.ok) return parsed.response;
   const input = parsed.data.personalization && typeof parsed.data.personalization === "object" ? parsed.data.personalization as Record<string, unknown> : {};
   const allowedThemes = ["classic", "dark", "black", "warm", "ocean", "forest", "sunset", "system"];
-  const personalization = {
-    theme: typeof input.theme === "string" && allowedThemes.includes(input.theme) ? input.theme : "system",
-    selectedVoice: typeof input.selectedVoice === "string" ? input.selectedVoice.slice(0, 300) : null,
-    focusIntentions: Array.isArray(input.focusIntentions) ? input.focusIntentions.filter((value): value is string => typeof value === "string").slice(0, 3) : [],
-  };
+  // Only keys the client sent are written; the JSONB merge keeps the others intact.
+  const personalization: Record<string, unknown> = {};
+  if ("theme" in input) personalization.theme = typeof input.theme === "string" && allowedThemes.includes(input.theme) ? input.theme : "system";
+  if ("selectedVoice" in input) personalization.selectedVoice = typeof input.selectedVoice === "string" ? input.selectedVoice.slice(0, 300) : null;
+  if ("focusIntentions" in input) personalization.focusIntentions = Array.isArray(input.focusIntentions) ? input.focusIntentions.filter((value): value is string => typeof value === "string").slice(0, 3) : [];
+  if (typeof input.biometricLockUsed === "boolean") personalization.biometricLockUsed = input.biometricLockUsed;
+  if (Object.keys(personalization).length === 0) return NextResponse.json({ personalization, persisted: false });
   const now = new Date().toISOString();
-  await run(`INSERT INTO user_preferences (user_id, language, region, bible_translation, voice_enabled, third_party_ai_consent, counsel_notifications_enabled, formation_notifications_enabled, personalization, created_at, updated_at) VALUES (?, 'en', 'global', 'WEB', TRUE, FALSE, TRUE, TRUE, ?::jsonb, ?, ?) ON CONFLICT (user_id) DO UPDATE SET personalization = EXCLUDED.personalization, updated_at = EXCLUDED.updated_at`, user.id, JSON.stringify(personalization), now, now);
+  await run(`INSERT INTO user_preferences (user_id, language, region, bible_translation, voice_enabled, third_party_ai_consent, counsel_notifications_enabled, formation_notifications_enabled, personalization, created_at, updated_at) VALUES (?, 'en', 'global', 'WEB', TRUE, FALSE, TRUE, TRUE, ?::jsonb, ?, ?) ON CONFLICT (user_id) DO UPDATE SET personalization = COALESCE(user_preferences.personalization, '{}'::jsonb) || EXCLUDED.personalization, updated_at = EXCLUDED.updated_at`, user.id, JSON.stringify(personalization), now, now);
   return NextResponse.json({ personalization, persisted: true });
 }
 
