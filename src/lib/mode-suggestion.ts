@@ -67,10 +67,10 @@ const SIGNALS: Record<Mode, ModeSignals> = {
     ],
     terms: [
       "budget", "debt", "loan", "mortgage", "saving", "savings", "invest", "investing", "finance", "financial", "income", "expense", "expenses", "retirement", "taxes",
-      "presupuesto", "deuda", "préstamo", "ahorro", "invertir", "finanzas",
-      "budget", "dette", "emprunt", "épargne", "investir", "finances",
+      "presupuesto", "deuda", "deudas", "préstamo", "ahorro", "invertir", "finanzas",
+      "budget", "dette", "dettes", "emprunt", "épargne", "investir", "finances",
       "haushalt", "schulden", "darlehen", "sparen", "investieren", "finanzen",
-      "orçamento", "dívida", "empréstimo", "poupança", "investir", "finanças",
+      "orçamento", "dívida", "dívidas", "empréstimo", "poupança", "investir", "finanças",
       "ميزانية", "دين", "قرض", "ادخار", "استثمار", "مال",
       "kasafi", "bashi", "rance", "ajiya", "zuba", "kuɗi",
       "mmefu", "ụgwọ", "mbinye", "ego",
@@ -216,7 +216,9 @@ const SIGNALS: Record<Mode, ModeSignals> = {
     ],
     terms: [
       "relationship", "marriage", "family", "forgive", "forgiveness", "conflict", "lonely", "loneliness", "addiction", "temptation", "sexuality", "health", "habit",
-      "sleep", "grief", "anxiety", "friendship", "parenting", "rest", "recovery",
+      "sleep", "grief", "anxiety", "anxious", "worried", "worry", "friendship", "parenting", "rest", "recovery",
+      "ansiedad", "ansioso", "ansiosa", "preocupado", "preocupada", "anxiété", "anxieux", "anxieuse", "inquiet", "inquiète",
+      "angst", "ängstlich", "ansiedade",
       "relación", "matrimonio", "familia", "perdonar", "perdón", "conflicto", "soledad", "adicción", "tentación", "sexualidad", "salud", "hábito",
       "relation", "mariage", "famille", "pardonner", "pardon", "conflit", "solitude", "dépendance", "tentation", "sexualité", "santé", "habitude",
       "beziehung", "ehe", "familie", "vergeben", "vergebung", "konflikt", "einsamkeit", "sucht", "versuchung", "sexualität", "gesundheit", "gewohnheit",
@@ -290,6 +292,21 @@ export function isModeFitContinuation(question: string) {
   const normalized = normalize(question).replace(/^[¿¡]+/u, "");
   return /^(?:and |but |so )?(?:what (?:about|if) (?:it|that|this|they|he|she|the other option)\b|how (?:do|can|should) i (?:say|do|handle|start) (?:it|that|this)\b|can you (?:say more|explain that)\b|tell me more\b)/u.test(normalized)
     || /^(?:que pasa si (?:ellos|ellas|eso)|et s(?:'ils|'elles|i cela)|was,? wenn (?:sie|das)|e se (?:eles|elas|isso)|ماذا لو|me zai faru idan (?:su|hakan)|gini ma o buru na ha|ki lo sele ti won ba|अगर वे|paano kung (?:sila|iyon))(?=$|[^\p{L}\p{M}])/u.test(normalized);
+}
+
+/** The lens the question itself clearly signals, independent of the currently selected mode; null when the
+ * wording carries no clear lens (for example, off-topic or very short questions). */
+export function detectedQuestionMode(question: string): Mode | null {
+  const normalizedQuestion = normalize(question);
+  const goals = focusedGoals(normalizedQuestion);
+  if (goals.length) return goals.length === 1 ? goals[0].mode : null;
+  if (isLifeMeaningQuestion(question)) return MODE_KEYS.PURPOSE;
+  const words = wordSet(normalizedQuestion);
+  if (normalizedQuestion.length < 12 || words.size < 3) return null;
+  const [best, runnerUp] = (Object.keys(SIGNALS) as Mode[])
+    .map((mode) => ({ mode, score: scoreMode(normalizedQuestion, words, SIGNALS[mode]).score }))
+    .sort((left, right) => right.score - left.score);
+  return best && best.score >= 2 && best.score - (runnerUp?.score ?? 0) >= 2 ? best.mode : null;
 }
 
 export function suggestModeForQuestion(

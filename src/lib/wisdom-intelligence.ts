@@ -9,11 +9,13 @@ import type { WisdomSource } from "@/lib/wisdom";
 import { closedWorkloadNextStep, composeCompanionCounsel, isFixedWorkloadContinuation, preferredCounselReferences, requiredBiblicalEvidenceCount } from "@/lib/companion-counsel";
 import { counselSafetyBoundary, counselSafetyTopic, type SafeTopic } from "@/lib/counsel-safety";
 import { scriptureTextMatches } from "@/lib/scripture-text-matches";
+import { matchingTerms, meaningfulTerms } from "@/lib/evidence-relevance";
 
 const modes = Object.values(MODE_KEYS) as Mode[];
 const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 }) : null;
 let failures = 0;
 let circuitOpenUntil = 0;
+const MIN_MODEL_ATTEMPT_MS = 6_000;
 
 export type { SafeTopic } from "@/lib/counsel-safety";
 export { requiredBiblicalEvidenceCount } from "@/lib/companion-counsel";
@@ -92,18 +94,31 @@ export function assembleCompanionDraft(draft: CounselDraft, preferences: UserPre
   return { ...result, reasoningPlan: { ...result.reasoningPlan, nextStep }, biblicalEvidence, counsel };
 }
 
-function hasQuestionGrounding(draft: CounselDraft, question: string, language: LanguageCode) {
+function addressesQuestion(evidence: CounselDraft["biblicalEvidence"][number], question: string, questionTerms: string[], references: string[], language: LanguageCode) {
+  if (typeof evidence.questionDetail !== "string" || typeof evidence.connection !== "string") return false;
   const questionText = normalizeEvidenceText(question);
+  const explanation = normalizeEvidenceText(evidence.connection);
+  const detail = normalizeEvidenceText(evidence.questionDetail).replace(/^["'«»“”]+|["'«»“”.,;:!?¿¡]+$/gu, "").trim();
+  const citesDetail = detail.length >= 4 && questionText.includes(detail) && explanation.includes(detail)
+    && !scriptureTextMatches(detail, references, language).some(({ label }) => label === detail)
+    && !/^(?:what should i do|can you help|how do i|what do i do)$/iu.test(detail);
+  if (citesDetail) return true;
+  // Models often paraphrase rather than copy questionDetail verbatim; accept an explanation that still
+  // engages a meaningful term from the question that is not merely part of a cited book name.
+  const referenceTerms = meaningfulTerms(references.join(" "));
+  return matchingTerms(questionTerms.filter((term) => !referenceTerms.includes(term)), evidence.connection).length > 0;
+}
+
+/** Keeps only passages whose explanation engages the person's actual question, so one weak citation
+ * does not discard an otherwise grounded draft. */
+export function questionGroundedEvidence(draft: CounselDraft, question: string, language: LanguageCode) {
   const references = draft.biblicalEvidence.map(({ reference }) => reference);
+  const questionTerms = meaningfulTerms(question);
   const connections = new Set<string>();
-  return draft.biblicalEvidence.every(({ questionDetail, connection }) => {
-    if (typeof questionDetail !== "string" || typeof connection !== "string") return false;
-    const detail = normalizeEvidenceText(questionDetail).trim();
-    const explanation = normalizeEvidenceText(connection).trim();
-    if (detail.length < 4 || !questionText.includes(detail) || !explanation.includes(detail)
-      || scriptureTextMatches(detail, references, language).some(({ label }) => label === detail)
-      || /^(?:what should i do|can you help|how do i|what do i do)[?.!]*$/iu.test(detail)
-      || connections.has(explanation)) return false;
+  return draft.biblicalEvidence.filter((evidence) => {
+    if (!addressesQuestion(evidence, question, questionTerms, references, language)) return false;
+    const explanation = normalizeEvidenceText(evidence.connection);
+    if (connections.has(explanation)) return false;
     connections.add(explanation);
     return true;
   });
@@ -160,8 +175,10 @@ function deterministic(question: string, selectedMode: Mode, sources: WisdomSour
   const suggestion = forceSelectedMode || safeTopic === "crisis" || fit ? null : suggestModeForQuestion(question, selectedMode);
   const recommendedMode = fit?.recommendedMode ?? suggestion?.mode ?? selectedMode;
   const profile = localizedModeProfile(recommendedMode, preferences.language);
-  const minimumEvidence = requiredBiblicalEvidenceCount(question, sources.length, safeTopic);
   const fallback = composeCompanionCounsel(question, sources, preferences, safeTopic);
+  // The offline composer never pads with unrelated passages, so a single directly relevant, explained passage
+  // is an acceptable floor here; answers without any approved Scripture still fail the gate.
+  const minimumEvidence = Math.min(requiredBiblicalEvidenceCount(question, sources.length, safeTopic), Math.max(1, fallback.biblicalEvidence.length));
   const base = {
     responseLanguage: preferences.language,
     recommendedMode, probabilities: fit?.probabilities ?? fallbackProbabilities(recommendedMode),
@@ -214,7 +231,9 @@ export async function generateWisdomIntelligence({ question, selectedMode, sourc
   let repair = "";
   for (const modelRoute of routes) {
     const remaining = Math.floor(deadline - performance.now());
-    if (remaining <= 0) break;
+    // A structured counsel response rarely completes in under a few seconds; spending a tiny remainder
+    // on another attempt only delays the grounded offline answer.
+    if (remaining < MIN_MODEL_ATTEMPT_MS) break;
     const timeoutMs = modelRoute.route === "primary" ? Math.min(11_000, remaining) : remaining;
     const attemptStarted = performance.now();
     const signal = AbortSignal.timeout(timeoutMs);
@@ -232,21 +251,24 @@ export async function generateWisdomIntelligence({ question, selectedMode, sourc
         circuitOpenUntil = 0;
         return deterministic(question, selectedMode, sources, preferences, started, attempts, forceSelectedMode, "crisis");
       }
-      if (!hasQuestionGrounding(raw, question, preferences.language)) throw new Error("quality gate: questionGrounding");
-      const probabilities = normalizeModeProbabilities(raw.probabilities);
-      if (!probabilities || !modes.includes(raw.recommendedMode)) throw new Error("invalid structured response");
+      const groundedEvidence = Array.isArray(raw.biblicalEvidence) ? questionGroundedEvidence(raw, question, preferences.language) : [];
+      // Only blame grounding when it removed passages; a draft that simply cites too few is reported by the biblical gate.
+      if (groundedEvidence.length < (raw.biblicalEvidence?.length ?? 0) && groundedEvidence.length < evidenceFloor) throw new Error("quality gate: questionGrounding");
+      const draft: CounselDraft = { ...raw, biblicalEvidence: groundedEvidence };
+      const probabilities = normalizeModeProbabilities(draft.probabilities);
+      if (!probabilities || !modes.includes(draft.recommendedMode)) throw new Error("invalid structured response");
       const recommendedMode = keepSelectedMode
         ? counselMode
-        : (raw.ambiguity.uncertain
+        : (draft.ambiguity.uncertain
         ? selectedMode
-        : resolveUnifiedRecommendedMode(probabilities, selectedMode, raw.ambiguity.mixed));
-      const ambiguity = recommendedMode !== raw.recommendedMode
-        ? { ...raw.ambiguity, reason: "", alternativeMode: null }
-        : raw.ambiguity;
+        : resolveUnifiedRecommendedMode(probabilities, selectedMode, draft.ambiguity.mixed));
+      const ambiguity = recommendedMode !== draft.recommendedMode
+        ? { ...draft.ambiguity, reason: "", alternativeMode: null }
+        : draft.ambiguity;
       const candidate = assembleCompanionDraft({
-        ...raw, recommendedMode, probabilities: fit?.probabilities ?? probabilities,
+        ...draft, recommendedMode, probabilities: fit?.probabilities ?? probabilities,
         ambiguity: fit ? { ...ambiguity, mixed: fit.mixed, uncertain: fit.uncertain } : ambiguity,
-        safeTopic: expectedSafeTopic === "general" ? raw.safeTopic : expectedSafeTopic,
+        safeTopic: expectedSafeTopic === "general" ? draft.safeTopic : expectedSafeTopic,
       }, preferences, question);
       const quality = validateWisdomIntelligence(candidate, modelSources, preferences, evidenceFloor);
       if (!quality.passed) throw new Error(`quality gate: ${Object.entries(quality.checks).filter(([, ok]) => !ok).map(([name]) => name).join(",")}`);

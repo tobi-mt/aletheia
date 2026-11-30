@@ -9,6 +9,7 @@ import { scriptureTextMatches } from "../src/lib/scripture-text-matches.ts";
 import { scriptureCounselIndex } from "../src/lib/scripture-counsel-index.ts";
 import { postChat } from "../src/app/api/chat/route.ts";
 import { suggestModeForQuestion } from "../src/lib/mode-suggestion.ts";
+import { detectCounselConcern } from "../src/lib/counsel-concerns.ts";
 
 test("chat refuses uncited fallback output instead of returning a successful answer", async (t) => {
   t.mock.method(console, "error", () => {});
@@ -20,6 +21,44 @@ test("chat refuses uncited fallback output instead of returning a successful ans
   const data = await response.json();
   assert.equal(data.errorCode, "unavailable");
   assert.equal(data.reply, undefined);
+});
+
+test("non-English lens-signaled questions fall back to localized lens anchors while off-topic questions stay refused", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const ask = (message, language) => postChat(new Request("http://localhost/api/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, mode: "Purpose", preferences: normalizePreferences({ language }) }),
+  }), { getCurrentUser: async () => null, getClientIdentity: async () => `lens-anchor-${language}-${message.length}` });
+  for (const [language, message, mode, expected, localizedReference] of [
+    ["es", "Tengo muchas deudas y no sé cómo organizar mi presupuesto este mes.", "Money", ["Proverbs 21:5", "Hebrews 13:5"], "Proverbios 21:5"],
+    ["yo", "Báwo ni mo ṣe lè san gbèsè mi?", "Money", ["Proverbs 21:5", "Hebrews 13:5"], null],
+    ["ar", "عندي مشكلة زوجية، ماذا أفعل؟", "Life", ["Ephesians 4:15", "1 John 3:17-18"], null],
+    ["en", "I just lost my mother and I can't stop crying.", null, ["Lamentations 3:22-24", "Psalm 23:1-6"], null],
+    ["en", "I feel anxious about the future all the time.", null, ["Philippians 4:6-7", "1 Peter 5:6-7"], null],
+    ["ha", "Shin in bar aikina?", null, ["Colossians 3:23-24", "Proverbs 16:3"], null],
+    ["tl", "Nag-aalala ako sa kinabukasan.", null, ["Philippians 4:6-7", "Isaiah 41:10"], null],
+    ["pt", "Como perdoar meu pai?", null, ["Matthew 18:15-17", "Ephesians 4:15"], "Mateus 18:15-17"],
+  ]) {
+    const response = await ask(message, language);
+    assert.equal(response.status, 200, `${language}: ${message}`);
+    const data = await response.json();
+    if (mode) assert.equal(data.reply.mode, mode);
+    assert.equal(data.intelligence.quality.passed, true);
+    assert.deepEqual(data.reply.sources.map(({ scripture }) => scripture).sort(), [...expected].sort());
+    assert.equal(scriptureTextMatches(data.reply.text, expected, language).length, 2);
+    if (localizedReference) assert.match(data.reply.text, new RegExp(localizedReference));
+    assert.doesNotMatch(data.reply.text, /counselLensAnchors|\{\{|Paul invites|This proverb contrasts/);
+  }
+  assert.equal((await ask("Explícame la física cuántica.", "es")).status, 503);
+  assert.equal((await ask("Explain quantum entanglement.", "en")).status, 503);
+});
+
+test("concern detection ignores greetings and look-alike words", () => {
+  assert.equal(detectCounselConcern("Ẹ kú àárọ̀"), null);
+  assert.equal(detectCounselConcern("Explain quantum entanglement."), null);
+  assert.equal(detectCounselConcern("What time is it in Lagos?"), null);
+  assert.equal(detectCounselConcern("My mortgage payment doubled"), "money");
+  assert.equal(detectCounselConcern("मुझे भविष्य की चिंता है।"), "anxiety");
 });
 
 test("chat returns the life-meaning answer with linkable sources and respects Auto-fit off", async () => {
@@ -146,7 +185,7 @@ test("evidence ranking combines mode, emotional, question, and scripture-diversi
   assert.ok(ranked.some((source) => source.scripture === "Luke 14:28"));
 });
 
-test("model counsel retries an ungrounded citation and accepts four grounded, linkable citations", async (t) => {
+test("model counsel retries when too few citations engage the question and accepts four grounded, linkable citations", async (t) => {
   const available = [...sources, { scripture: "James 1:5", theme: "Wisdom" }];
   const questionDetail = "take on a new project";
   const connections = [
@@ -166,9 +205,8 @@ test("model counsel retries an ungrounded citation and accepts four grounded, li
   const requests = [];
   t.mock.method(OpenAI.prototype, "post", (_path, options) => {
     requests.push(options.body);
-    const invalidDraft = { ...draft, biblicalEvidence: [...draft.biblicalEvidence.slice(0, -1), {
-      ...draft.biblicalEvidence.at(-1), connection: "James encourages those who lack wisdom to ask God for it.",
-    }] };
+    const generic = ["This proverb praises careful people in general.", "Jesus teaches that discipleship has a cost.", "James encourages those who lack wisdom to ask God for it."];
+    const invalidDraft = { ...draft, biblicalEvidence: draft.biblicalEvidence.map((item, i) => i === 0 ? item : { ...item, connection: generic[i - 1] }) };
     const response = { output_text: JSON.stringify(requests.length === 1 ? invalidDraft : draft), output: [] };
     return { _thenUnwrap: (unwrap) => Promise.resolve(unwrap(response)) };
   });
@@ -196,6 +234,54 @@ test("model counsel retries an ungrounded citation and accepts four grounded, li
   assert.equal(requests[0].text.format.schema.properties.biblicalEvidence.maxItems, undefined);
   assert.deepEqual(scriptureTextMatches(result.counsel, available.map(({ scripture }) => scripture), "en").map(({ scripture }) => scripture),
     available.map(({ scripture }) => scripture));
+});
+
+test("model counsel keeps grounded and paraphrased citations, dropping only the generic one without a retry", async (t) => {
+  const question = "How do I forgive my friend who betrayed me?";
+  const evidence = [
+    { reference: "1 John 1:9", questionDetail: "forgive my friend", connection: "John shows God's mercy toward confessed sin, and that mercy can steady you as you forgive a friend who hurt you." },
+    { reference: "Ecclesiastes 4:9-12", questionDetail: "loyal companion", connection: "Ecclesiastes values faithful companionship, so grieving a betrayal by someone close is part of honest forgiveness." },
+    { reference: "Proverbs 15:22", questionDetail: "counsel", connection: "Plans succeed with many advisers, which is a general principle of planning." },
+  ];
+  const draft = {
+    responseLanguage: "en", recommendedMode: "Life",
+    probabilities: { Money: 0.05, Work: 0.05, Purpose: 0.05, Generosity: 0.05, Life: 0.8 },
+    ambiguity: { mixed: false, uncertain: false, alternativeMode: null, reason: "" },
+    safeTopic: "general", opening: "Forgiveness does not require pretending the betrayal did not hurt.",
+    reasoningPlan: { tension: "You want to forgive without excusing harm.", diagnosticQuestion: "", blindSpot: "Forgiveness and trust are different.", maturitySignal: "You can release revenge while setting limits.", nextStep: "Write one sentence naming what was lost and pray it to God." },
+    biblicalEvidence: evidence,
+  };
+  const post = t.mock.method(OpenAI.prototype, "post", () => ({
+    _thenUnwrap: (unwrap) => Promise.resolve(unwrap({ output_text: JSON.stringify(draft), output: [] })),
+  }));
+  const env = process.env;
+  process.env = { ...env, OPENAI_API_KEY: "test-key" };
+  t.after(() => { process.env = env; });
+  const { generateWisdomIntelligence } = await import("../src/lib/wisdom-intelligence.ts?salvage-grounded-citations");
+  const available = scriptureCounselIndex.filter(({ scripture }) => evidence.some(({ reference }) => reference === scripture));
+  const result = await generateWisdomIntelligence({ question, selectedMode: "Life", sources: available, preferences: defaultPreferences, forceSelectedMode: true });
+  assert.equal(post.mock.callCount(), 1);
+  assert.equal(result.routing.route, "primary");
+  assert.equal(result.quality.passed, true);
+  assert.deepEqual(result.biblicalEvidence.map(({ reference }) => reference), ["1 John 1:9", "Ecclesiastes 4:9-12"]);
+});
+
+test("offline counsel matches inflected topics and anchors on relevant passages instead of refusing", async () => {
+  const { generateWisdomIntelligence } = await import("../src/lib/wisdom-intelligence.ts");
+  const { retrieveWisdomEvidence } = await import("../src/lib/wisdom.ts");
+  for (const [question, mode, expected] of [
+    ["How do I deal with anxiety about the future?", "Life", ["Philippians 4:6-7", "1 Peter 5:6-7"]],
+    ["How do I forgive my friend who betrayed me?", "Life", ["1 John 1:9"]],
+    ["How can I pray better?", "Life", ["Philippians 4:6-7"]],
+  ]) {
+    const sources = await retrieveWisdomEvidence(question, mode, 8, "en");
+    const result = await generateWisdomIntelligence({ question, selectedMode: mode, sources, preferences: defaultPreferences, allowModel: false });
+    assert.equal(result.quality.passed, true, question);
+    for (const reference of expected) assert.ok(result.biblicalEvidence.some((item) => item.reference === reference), `${question}: ${reference}`);
+  }
+  const { composeCompanionCounsel } = await import("../src/lib/companion-counsel.ts");
+  const career = composeCompanionCounsel("Should I change my career path?", scriptureCounselIndex.filter(({ scripture }) => scripture === "1 Peter 5:6-7"));
+  assert.deepEqual(career.sources, []);
 });
 
 test("localized medical counsel passes on primary; incidental English words cannot stand in for the boundary", async (t) => {

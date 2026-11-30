@@ -506,6 +506,10 @@ export async function postChat(request: Request, overrides: Partial<typeof defau
   if (!intelligence.quality.passed) {
     console.error("[wisdom-intelligence] refusing failed counsel", {
       route: intelligence.routing.route,
+      attempts: intelligence.routing.attempts,
+      language: preferences.language,
+      retrievedSources: sources.length,
+      citedPassages: intelligence.biblicalEvidence.length,
       failedChecks: Object.entries(intelligence.quality.checks).filter(([, passed]) => !passed).map(([check]) => check),
     });
     return apiError(503, "unavailable", "A grounded answer is not available right now.");

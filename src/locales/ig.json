@@ -32,6 +32,58 @@
     "opening": "N'echiche Akwụkwọ Nsọ, ndụ bụ ịmata Chineke na ịhụ onye agbata obi gị n'anya: ịnata uru gị dịka onyinye amara, wee gosipụta ya site na nlekọta kwesịrị ntụkwasị obi, ikpe ziri ezi na ebere. Ọ dịghị mkpa ka ị jiri ego, ọkwa ma ọ bụ ihe ị rụzuru nweta ihe mere i ji dịrị ndụ.",
     "nextStep": "Chee banyere otu onye ị nwere ike ilekọta taa, họrọkwa otu omume ọma ma ọ bụ ikpe ziri ezi ị ga-emere ya. Ka obere omume ahụ gosipụta ụdị ndụ ị chọrọ ito n'ime ya."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Ilu a na-atụnyere atụmatụ e ji ndidi na nkwụsi ike mee na mkpebi ọsọ ọsọ na-eduba n'ụkọ. Tupu i mee ihe gbasara ego a, wepụta oge hụ ezigbo ọnụ ọgụgụ na ihe nhọrọ ọ bụla ga-efu gị.",
+      "secondConnection": "Akwụkwọ Ndị Hibru jikọtara inwere onwe pụọ n'ịhụ ego n'anya na ntụkwasị obi na nkwa Chineke na ọ gaghị ahapụ gị. Nrụgide ego bụ eziokwu, mana nchekwa gị adabereghị naanị n'ego.",
+      "nextStep": "Dee ego kpọmkwem—ihe na-abata, ihe ga-apụ, na ụgwọ ị ji—tupu i kwe nkwa ego ọ bụla."
+    },
+    "work": {
+      "firstConnection": "Pọl na-akpọ anyị ka anyị jiri obi anyị niile rụọ ọrụ dịka maka Onyenwe anyị, ọ bụghị naanị maka otuto mmadụ. Nke a na-agbanwe ajụjụ ahụ site n'ime ka onye ọ bụla nwee obi ụtọ gaa n'ịrụ ọrụ n'ikwesị ntụkwasị obi na n'eziokwu n'ọnọdụ a.",
+      "secondConnection": "Ilu a na-akpọ gị ka i nyefee Onyenwe anyị ọrụ gị na atụmatụ gị. Iweta mkpebi ọrụ a n'ihu Chineke n'ekpere nwere ike inye gị obi iru ala ka ị na-atụle ya nke ọma.",
+      "nextStep": "Dee otu ihe ọrụ kacha mkpa ebe a, kpọkwaa otu mkparịta ụka ma ọ bụ ọrụ ga-akwali ya n'izu a."
+    },
+    "purpose": {
+      "firstConnection": "Ilu a na-akpọ gị ka i jiri obi gị niile tụkwasị Onyenwe anyị obi kama ịdabere naanị na nghọta nke gị. N'ajụjụ gbasara ụzọ ndụ gị, nke a pụtara iweta atụmatụ gị n'ihu Chineke kama ibu ha naanị gị.",
+      "secondConnection": "Pọl kwuru na nghọta nke uche Chineke na-eto site n'uche e mere ka ọ dị ọhụrụ, ọ bụghị site n'ịgbaso nrụgide gburugburu. Chọpụta atụmanya ndị na-akpụzi ajụjụ a, tụlee ha na ihe ị maara banyere agwa Chineke.",
+      "nextStep": "Dee otu ahịrịokwu na-akọwa ụzọ ị na-ahụ, kesaa ya na onye kwere ekwe tozuru etozu ị tụkwasịrị obi, jụọ ya ihe ọ na-ahụ."
+    },
+    "generosity": {
+      "firstConnection": "Pọl kọwara inye onyinye dịka ihe e ji obi ụtọ eme, dabere n'ihe mmadụ nwere, ọ bụghị site na nrụgide. Ị nwere ike ịbụ onye mmesapụ aka n'enyeghị ihe ị na-enweghị.",
+      "secondConnection": "Pọl na-akpọ anyị ka anyị buru ibu ibe anyị, ebe onye ọ bụla na-ebukwa ibu nke ya. Inyere mmadụ aka nke ọma nwere ike ịgụnye oke eziokwu banyere ihe dịịrị gị ibu.",
+      "nextStep": "Tupu mkparịta ụka ahụ, kpebie ihe ị nwere ike inye n'efu—ego, oge ma ọ bụ enyemaka—kwuo ọnụ ego ahụ ma ọ bụ oke ahụ n'ụzọ doro anya."
+    },
+    "life": {
+      "firstConnection": "Pọl na-akpọ anyị ka anyị weta nchegbu ọ bụla n'ihu Chineke n'ekpere na ekele, o kwukwara na udo Chineke ga-eche obi anyị nche. Ọ dịghị mkpa ka i bu nke a n'ịgbachi nkịtị ma ọ bụ n'ụjọ.",
+      "secondConnection": "Pọl kwuru maka ikwu eziokwu n'ịhụnanya ka ndị kwere ekwe too ọnụ n'ime Kraịst. N'mmekọrịta nwere nsogbu ma ọ bụ n'owu ọmụma, nke a pụtara otu mkparịta ụka nke eziokwu na obiọma kama ịgbachi nkịtị ma ọ bụ obi ọjọọ.",
+      "nextStep": "Họrọ otu onye ị tụkwasịrị obi, gwa ya n'eziokwu, n'otu ahịrịokwu ma ọ bụ abụọ, ihe ị na-ebu ugbu a."
+    },
+    "grief": {
+      "firstConnection": "E dere amaokwu ndị a n'etiti nnukwu ọnwụ na mfu, ha jidesiri ịhụnanya Chineke na-adịgide adịgide na ebere ya nke na-adị ọhụrụ kwa ụtụtụ ike. Ọ dịghị mkpa ime ngwa ngwa ma ọ bụ zoo iru uju; olileanya nwere ike ịnọ n'akụkụ mwute.",
+      "secondConnection": "Onye ọbụ abụ na-aga n'ndagwurugwu kachasị gbaa ọchịchịrị ma ọ naghị atụ egwu ihe ọjọọ, n'ihi na Onye Ọzụzụ Atụrụ nọnyeere ya. Ọ dịghị onye na-arịọ gị ka ị naanị gị gafee mfu a.",
+      "nextStep": "Wepụta nkeji ole na ole dị jụụ taa iji kpọọ otu ncheta ị na-ekele maka ya aha, ma gwa otu onye ị tụkwasịrị obi otú ọ dị gị n'ezie."
+    },
+    "forgiveness": {
+      "firstConnection": "Jizọs na-akụzi na mgbe mmadụ mejọrọ gị, ị ga-agakwuru ya n'eziokwu ka unu chọọ ndozi. Mgbaghara apụtaghị ime ka à ga-asị na ihe mgbu ahụ emeghị; ọ na-amalite site n'ikwu eziokwu na ịchọ udo ebe ọ dị nchebe.",
+      "secondConnection": "Pọl na-akpọ ndị kwere ekwe ka ha kwuo eziokwu n'ịhụnanya. Ị nwere ike ikwu ihe mere n'ụzọ doro anya ma jụ ịbọ ọbọ, mgbaghara nwekwara ike ịbụ eziokwu ọ bụrụgodị na ntụkwasị obi chọrọ oge iji wughachi.",
+      "nextStep": "Dee otu ahịrịokwu na-akpọ aha ihe e wepụrụ n'aka gị, kpee ya ekpere n'eziokwu nye Chineke, ma kpebie ma mkparịta ụka dị jụụ ma dị nchebe ọ bụ nzọụkwụ na-esote kwesịrị ekwesị."
+    },
+    "anxiety": {
+      "firstConnection": "Pọl na-akpọ anyị ka anyị were nchegbu ọ bụla bịakwute Chineke n'ekpere na ekele, ọ sịkwa na udo Chineke ga-eche obi na uche nche. A na-eji ekpere eziokwu ezute nchegbu ebe a, ọ bụghị site n'ime ka à ga-asị na ihe niile dị mma.",
+      "secondConnection": "Site n'aka Aịzaya, Chineke gwara ndị ya ka ha ghara ịtụ egwu, n'ihi na ọ nọnyeere ha iji mee ka ha sie ike ma nyere ha aka. Ị gaghị naanị gị chee ụjọ banyere ihe na-abịa ihu.",
+      "nextStep": "Dee nchegbu ahụ kpọmkwem, kpee ya ekpere nye Chineke n'otu ahịrịokwu eziokwu, ma kpọọ otu obere nzọụkwụ doro anya ị nwere ike ime taa aha."
+    },
+    "family": {
+      "firstConnection": "Pọl na-akpọ ndị kwere ekwe ka ha kwuo eziokwu n'ịhụnanya ka mmekọrịta wee too ruo n'ozuzu oke. N'esemokwu ezinụlọ, nke ahụ pụtara okwu eziokwu a na-ekwu nwayọọ kama ịgbachi nkịtị, ịta ụta ma ọ bụ obi ọjọọ.",
+      "secondConnection": "Jọn na-agba anyị ume ka anyị nwee ịhụnanya na-egosi n'omume na n'eziokwu, ọ bụghị naanị n'okwu. A na-ewughachi mmekọrịta chiri anya site n'obere omume nlekọta a na-eme mgbe niile.",
+      "nextStep": "Họrọ otu oge dị jụụ n'izu a ịgwa ha otu ahịrịokwu eziokwu na nke obiọma, ma soro ya were otu obere omume nlekọta."
+    },
+    "guidance": {
+      "firstConnection": "Jems na-akpọ onye ọ bụla amamihe kọrọ ka ọ rịọ Chineke, onye na-enye n'ụba n'atụghị mmadụ ụta. Ị nwere ike iweta mkpebi a n'ihu Chineke n'ihu ọha, gụnyere enweghị nkwenye gị.",
+      "secondConnection": "Ilu a na-ekwu na nchekwa dị n'ọtụtụ ndị ndụmọdụ. Ọ ka mma ịnwale mkpebi dị ukwuu ya na ndị maara gị na ọnọdụ ahụ nke ọma.",
+      "nextStep": "Dee nhọrọ gị niile, nke ọ bụla nwere otu uru na otu ọnụ ahịa n'eziokwu, kpee ekpere maka ha, ma soro otu onye maara ihe ị tụkwasịrị obi kparịta ha tupu i kpebie."
+    }
+  },
   "nav": {
     "companion": "Ụlọ",
     "decisions": "Mkpebi",

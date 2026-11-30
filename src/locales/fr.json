@@ -32,6 +32,58 @@
     "opening": "Dans une perspective biblique, vivre, c'est connaître Dieu et aimer son prochain : recevoir sa valeur comme un don de grâce, puis l'exprimer par une attention fidèle, la justice et la miséricorde. Tu n'as pas à gagner une raison d'exister par l'argent, le statut ou la réussite.",
     "nextStep": "Pense à une personne dont tu peux prendre soin aujourd'hui et choisis un geste concret de bonté ou de justice envers elle. Que ce petit geste exprime la vie que tu souhaites cultiver."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Ce proverbe oppose une planification patiente et diligente aux décisions hâtives qui mènent au manque. Avant d’agir sur cette question d’argent, prenez le temps de regarder les chiffres réels et ce que coûte chaque option.",
+      "secondConnection": "L’épître aux Hébreux relie la liberté face à l’amour de l’argent à la confiance en la promesse de Dieu de ne jamais vous abandonner. La pression financière est réelle, mais votre sécurité ne repose pas sur l’argent seul.",
+      "nextStep": "Notez les montants exacts — ce qui entre, ce qui doit sortir et ce qui est dû — avant de prendre tout engagement financier."
+    },
+    "work": {
+      "firstConnection": "Paul invite à travailler de bon cœur, comme pour le Seigneur et pas seulement pour l’approbation des autres. La question n’est alors plus de plaire à tout le monde, mais de travailler avec fidélité et honnêteté dans cette situation.",
+      "secondConnection": "Ce proverbe invite à remettre au Seigneur votre travail et vos projets. Porter cette décision professionnelle devant Dieu dans la prière peut vous apaiser pendant que vous l’examinez avec soin.",
+      "nextStep": "Notez le résultat professionnel qui compte le plus ici, puis nommez une conversation ou une tâche qui le ferait avancer cette semaine."
+    },
+    "purpose": {
+      "firstConnection": "Ce proverbe appelle à se confier au Seigneur de tout son cœur plutôt qu’à s’appuyer seulement sur sa propre intelligence. Dans une question d’orientation, cela veut dire remettre vos projets à Dieu au lieu de les porter seul.",
+      "secondConnection": "Paul affirme que le discernement de la volonté de Dieu grandit par le renouvellement de l’intelligence, non en se conformant aux pressions ambiantes. Repérez les attentes qui façonnent cette question et confrontez-les à ce que vous savez du caractère de Dieu.",
+      "nextStep": "Écrivez une phrase qui décrit la direction que vous pressentez, puis partagez-la avec un croyant mûr de confiance en lui demandant ce qu’il remarque."
+    },
+    "generosity": {
+      "firstConnection": "Paul décrit le don comme volontaire et proportionné à ce que l’on possède, non dicté par la pression. Vous pouvez être généreux sans donner ce que vous n’avez pas.",
+      "secondConnection": "Paul appelle à porter les fardeaux les uns des autres, tout en laissant chacun porter sa propre charge. Bien aider peut inclure des limites honnêtes sur ce qu’il vous revient de porter.",
+      "nextStep": "Avant la conversation, décidez ce que vous pouvez donner librement — argent, temps ou aide concrète — et exprimez clairement ce montant ou cette limite."
+    },
+    "life": {
+      "firstConnection": "Paul invite à présenter chaque inquiétude à Dieu dans la prière, avec reconnaissance, et affirme que la paix de Dieu gardera le cœur. Vous n’avez pas à porter cela en silence ni par un contrôle anxieux.",
+      "secondConnection": "Paul parle de dire la vérité avec amour afin que les croyants grandissent ensemble vers la maturité en Christ. Dans une relation tendue ou dans l’isolement, cela signifie une conversation honnête et bienveillante plutôt que le silence ou la dureté.",
+      "nextStep": "Choisissez une personne de confiance et dites-lui honnêtement, en une ou deux phrases, ce que vous portez en ce moment."
+    },
+    "grief": {
+      "firstConnection": "Écrits au cœur d'une perte terrible, ces versets s'accrochent à l'amour fidèle de Dieu et à ses compassions qui se renouvellent chaque matin. Le deuil n'a pas à être pressé ni caché ; l'espérance peut cohabiter avec la tristesse.",
+      "secondConnection": "Le psalmiste traverse la vallée la plus sombre sans craindre aucun mal, car le Berger est avec lui. Vous n'êtes pas appelé à traverser cette perte seul.",
+      "nextStep": "Prenez aujourd'hui quelques minutes de calme pour nommer un souvenir dont vous êtes reconnaissant, et dites à une personne de confiance comment vous allez vraiment."
+    },
+    "forgiveness": {
+      "firstConnection": "Jésus enseigne que lorsque quelqu'un vous fait du tort, vous allez vers lui avec franchise pour chercher la réparation. Pardonner ne veut pas dire faire comme si la blessure n'existait pas ; cela commence par dire la vérité et chercher la réconciliation là où c'est sûr.",
+      "secondConnection": "Paul appelle les croyants à dire la vérité dans l'amour. Vous pouvez nommer clairement ce qui s'est passé tout en refusant la vengeance, et le pardon peut être réel même si la confiance demande du temps pour se reconstruire.",
+      "nextStep": "Écrivez une phrase qui nomme ce qui vous a été pris, présentez-la honnêtement à Dieu dans la prière, puis décidez si une conversation calme et sûre est la bonne prochaine étape."
+    },
+    "anxiety": {
+      "firstConnection": "Paul nous invite à présenter chaque inquiétude à Dieu dans la prière, avec reconnaissance, et dit que la paix de Dieu gardera le cœur et les pensées. L'anxiété est accueillie ici par une prière honnête, pas en faisant semblant que tout va bien.",
+      "secondConnection": "Par Ésaïe, Dieu dit à son peuple de ne pas craindre, car il est avec lui pour le fortifier et l'aider. La peur de l'avenir n'a pas à être affrontée seul.",
+      "nextStep": "Écrivez l'inquiétude précise, présentez-la à Dieu en une phrase honnête et nommez un petit pas concret que vous pouvez faire aujourd'hui."
+    },
+    "family": {
+      "firstConnection": "Paul appelle les croyants à dire la vérité dans l'amour afin que les relations grandissent vers la maturité. Dans les tensions familiales, cela veut dire des paroles honnêtes dites avec douceur plutôt que le silence, les reproches ou la dureté.",
+      "secondConnection": "Jean invite à un amour qui se montre en actes et en vérité, pas seulement en paroles. Les relations proches se reconstruisent souvent par de petits gestes d'attention réguliers.",
+      "nextStep": "Choisissez un moment calme cette semaine pour lui dire une phrase honnête et bienveillante, puis accompagnez-la d'un petit geste d'attention."
+    },
+    "guidance": {
+      "firstConnection": "Jacques invite celui qui manque de sagesse à la demander à Dieu, qui donne généreusement et sans reproche. Vous pouvez présenter cette décision à Dieu ouvertement, avec votre incertitude.",
+      "secondConnection": "Ce proverbe dit que le salut se trouve dans le grand nombre de conseillers. Les grandes décisions gagnent à être examinées avec des personnes qui vous connaissent bien, vous et la situation.",
+      "nextStep": "Notez vos options avec un avantage et un coût honnêtes pour chacune, priez à leur sujet et parlez-en avec une personne sage et de confiance avant de décider."
+    }
+  },
   "nav": {
     "companion": "Accueil",
     "decisions": "Décisions",

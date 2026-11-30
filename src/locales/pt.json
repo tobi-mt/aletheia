@@ -32,6 +32,58 @@
     "opening": "Na perspectiva bíblica, viver é conhecer a Deus e amar o próximo: receber seu valor como um presente da graça e expressá-lo por meio do cuidado fiel, da justiça e da misericórdia. Você não precisa conquistar uma razão para existir por meio de dinheiro, status ou realizações.",
     "nextStep": "Pense em uma pessoa de quem você pode cuidar hoje e escolha um ato concreto de bondade ou justiça para ela. Deixe esse pequeno gesto expressar a vida que você deseja cultivar."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Este provérbio contrasta o planejamento paciente e diligente com as decisões precipitadas que levam à falta. Antes de agir nesta questão de dinheiro, tire um tempo para ver os números reais e o custo de cada opção.",
+      "secondConnection": "Hebreus liga a liberdade do amor ao dinheiro à confiança na promessa de Deus de nunca abandonar você. A pressão financeira é real, mas sua segurança não depende só do dinheiro.",
+      "nextStep": "Anote os valores exatos — o que entra, o que precisa sair e o que você deve — antes de assumir qualquer compromisso financeiro."
+    },
+    "work": {
+      "firstConnection": "Paulo convida a trabalhar de coração, como para o Senhor e não só para a aprovação das pessoas. Assim, a questão deixa de ser agradar a todos e passa a ser trabalhar com fidelidade e honestidade nesta situação.",
+      "secondConnection": "Este provérbio convida a confiar ao Senhor o seu trabalho e os seus planos. Levar esta decisão profissional a Deus em oração pode trazer calma enquanto você a avalia com cuidado.",
+      "nextStep": "Anote o resultado profissional que mais importa aqui e nomeie uma conversa ou tarefa que o faça avançar nesta semana."
+    },
+    "purpose": {
+      "firstConnection": "Este provérbio chama a confiar no Senhor de todo o coração, em vez de se apoiar só no próprio entendimento. Numa pergunta sobre direção, isso significa levar seus planos a Deus em vez de carregá-los sozinho.",
+      "secondConnection": "Paulo diz que o discernimento da vontade de Deus cresce por meio de uma mente renovada, não pela conformidade com a pressão ao redor. Observe quais expectativas estão moldando esta pergunta e compare-as com o que você sabe do caráter de Deus.",
+      "nextStep": "Escreva uma frase descrevendo a direção que você percebe e compartilhe com um cristão maduro de confiança, perguntando o que ele observa."
+    },
+    "generosity": {
+      "firstConnection": "Paulo descreve a doação como voluntária e proporcional ao que a pessoa tem, não movida por pressão. Você pode ser generoso sem dar o que não tem.",
+      "secondConnection": "Paulo chama a levar os fardos uns dos outros, enquanto cada um também carrega a sua própria responsabilidade. Ajudar bem pode incluir limites honestos sobre o que cabe a você carregar.",
+      "nextStep": "Antes da conversa, decida o que você pode dar livremente — dinheiro, tempo ou ajuda prática — e diga esse valor ou limite com clareza."
+    },
+    "life": {
+      "firstConnection": "Paulo convida a apresentar toda preocupação a Deus em oração, com ação de graças, e diz que a paz de Deus guardará o coração. Você não precisa carregar isso em silêncio nem com controle ansioso.",
+      "secondConnection": "Paulo fala de dizer a verdade em amor para que os cristãos cresçam juntos rumo à maturidade em Cristo. Em relações tensas ou na solidão, isso significa uma conversa honesta e gentil em vez de silêncio ou dureza.",
+      "nextStep": "Escolha uma pessoa de confiança e conte a ela com sinceridade, em uma ou duas frases, o que você está carregando agora."
+    },
+    "grief": {
+      "firstConnection": "Escritos em meio a uma perda devastadora, estes versículos se apegam ao amor firme de Deus e às suas misericórdias, que se renovam a cada manhã. O luto não precisa ser apressado nem escondido; a esperança pode caminhar ao lado da tristeza.",
+      "secondConnection": "O salmista atravessa o vale mais escuro sem temer mal algum, porque o Pastor está com ele. Você não precisa atravessar esta perda sozinho.",
+      "nextStep": "Separe hoje alguns minutos de silêncio para nomear uma lembrança pela qual você é grato, e conte a uma pessoa de confiança como você realmente está."
+    },
+    "forgiveness": {
+      "firstConnection": "Jesus ensina que, quando alguém te ofende, você deve ir até a pessoa com sinceridade para buscar a reparação. Perdoar não significa fingir que a ferida não existiu; começa com dizer a verdade e buscar a reconciliação onde for seguro.",
+      "secondConnection": "Paulo chama os cristãos a falar a verdade em amor. Você pode nomear com clareza o que aconteceu sem buscar vingança, e o perdão pode ser real mesmo quando a confiança precisa de tempo para ser reconstruída.",
+      "nextStep": "Escreva uma frase que nomeie o que foi tirado de você, apresente-a com sinceridade a Deus em oração e decida se uma conversa calma e segura é o próximo passo certo."
+    },
+    "anxiety": {
+      "firstConnection": "Paulo nos convida a apresentar toda preocupação a Deus em oração, com ação de graças, e diz que a paz de Deus guardará o coração e a mente. Aqui a ansiedade é enfrentada com oração sincera, não fingindo que está tudo bem.",
+      "secondConnection": "Por meio de Isaías, Deus diz ao seu povo que não tema, porque ele está com eles para fortalecê-los e ajudá-los. O medo do que está por vir não precisa ser enfrentado sozinho.",
+      "nextStep": "Escreva a preocupação específica, apresente-a a Deus em uma frase sincera e nomeie um passo pequeno e concreto que você pode dar hoje."
+    },
+    "family": {
+      "firstConnection": "Paulo chama os cristãos a falar a verdade em amor para que os relacionamentos cresçam rumo à maturidade. Na tensão familiar, isso significa palavras sinceras ditas com gentileza, em vez de silêncio, culpa ou dureza.",
+      "secondConnection": "João nos chama a um amor que se mostra em ações e em verdade, não apenas em palavras. Relacionamentos próximos costumam ser reconstruídos com pequenos gestos de cuidado constantes.",
+      "nextStep": "Escolha um momento tranquilo nesta semana para dizer uma frase sincera e gentil, e acompanhe-a com um pequeno gesto de cuidado."
+    },
+    "guidance": {
+      "firstConnection": "Tiago convida quem tem falta de sabedoria a pedi-la a Deus, que dá com generosidade e sem censura. Você pode apresentar esta decisão a Deus com franqueza, incluindo a sua incerteza.",
+      "secondConnection": "Este provérbio diz que na multidão de conselheiros há segurança. Decisões importantes são melhor testadas com pessoas que conhecem bem você e a situação.",
+      "nextStep": "Escreva suas opções com um benefício e um custo sinceros para cada uma, ore por elas e converse sobre elas com uma pessoa sábia e de confiança antes de decidir."
+    }
+  },
   "nav": {
     "companion": "Início",
     "decisions": "Decisões",

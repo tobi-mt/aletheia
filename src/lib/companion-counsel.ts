@@ -12,8 +12,10 @@ import { detectLifeSupportConcern } from "@/lib/life-support";
 import { wisdomEntries, type WisdomEntryData } from "@/lib/wisdom-data";
 import { scriptureTextMatches } from "@/lib/scripture-text-matches";
 import { counselSafetyBoundary, counselSafetyTopic, crisisScriptureConnection, type SafeTopic } from "@/lib/counsel-safety";
-import { isLifeMeaningQuestion, modeFitExplicitGoal } from "@/lib/mode-suggestion";
+import { detectedQuestionMode, isLifeMeaningQuestion, modeFitExplicitGoal } from "@/lib/mode-suggestion";
 import { getTranslation, loadTranslationsSync } from "@/lib/translations";
+import { matchingTerms, meaningfulTerms, phraseMatches } from "@/lib/evidence-relevance";
+import { concernAnchors, concernForMode, detectCounselConcern, type CounselConcern } from "@/lib/counsel-concerns";
 
 const promotion = /\b(?:promotion|new role|more (?:work|hours|responsibility))\b/i;
 const fixedWorkload = /\b(?:no (?:duties|responsibilities) (?:can|will) be (?:removed|reduced)|(?:will not|won['’]t|can['’]t|cannot) (?:remove|reduce|drop|offload) (?:any |my |the )?(?:duties|responsibilities|workload)|workload (?:cannot|can['’]t|won['’]t) change)\b/i;
@@ -66,6 +68,34 @@ const focusReferences: Record<CounselFocus, readonly string[]> = {
   lifeMeaning: ["Ephesians 2:10", "Micah 6:8"],
   workPriorities: ["Proverbs 15:22", "Galatians 6:2-5"],
 };
+
+/** The everyday concern a question names in its own words, falling back to its clearly signalled lens. */
+function questionConcern(question: string): CounselConcern | null {
+  const mode = detectedQuestionMode(question);
+  return detectCounselConcern(question) ?? (mode ? concernForMode[mode] : null);
+}
+
+/** Concern anchors for a question that clearly names an everyday need; empty for off-topic questions or crises. */
+export function lensAnchorReferences(question: string): readonly string[] {
+  if (detectLifeSupportConcern(question) === "self_harm" || counselSafetyTopic(question) === "crisis") return [];
+  const concern = questionConcern(question);
+  return concern ? concernAnchors[concern] : [];
+}
+
+// Curated explanations for each concern anchor, translated into every supported language (counselLensAnchors.*).
+function concernAnchorCopy(concern: CounselConcern, language: UserPreferences["language"]) {
+  const translations = loadTranslationsSync(language);
+  const text = (key: string) => {
+    const value = getTranslation(translations, `counselLensAnchors.${concern}.${key}`);
+    return typeof value === "string" && value.trim() ? value : undefined;
+  };
+  const [first, second] = concernAnchors[concern];
+  const firstConnection = text("firstConnection");
+  const secondConnection = text("secondConnection");
+  const nextStep = text("nextStep");
+  if (!firstConnection || !secondConnection || !nextStep) return undefined;
+  return { nextStep, connections: { [first]: firstConnection, [second]: secondConnection } as Record<string, string> };
+}
 
 export function preferredCounselReferences(question: string): readonly string[] {
   if (detectLifeSupportConcern(question) === "self_harm") return [];
@@ -260,21 +290,44 @@ export function composeCompanionCounsel(
     ...candidates.filter(({ scripture }) => !preferred.includes(scripture)),
   ];
   const requested = new Set(scriptureTextMatches(question, ranked.map(({ scripture }) => scripture), preferences.language).map(({ scripture }) => scripture));
-  const normalize = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-  const words = normalize(question).match(/[\p{L}\p{N}]+/gu) ?? [];
-  const questionWords = ` ${words.join(" ")} `;
-  const genericKeywords = new Set(["ask", "decision", "help", "life", "next", "plan", "plans", "what", "wisdom", "work"]);
+  const questionTerms = meaningfulTerms(question);
   const relevant = ranked.filter((source) => {
     if (curatedConnections?.[source.scripture]) return true;
     if (!hasCompleteLocalizedWisdomEntry(source, preferences.language)) return false;
     if (requested.has(canonicalScriptureReference(source.scripture))) return true;
     if (preferred.length) return preferred.includes(source.scripture);
     const keywords = preferences.language === "en" ? source.keywords : localizedWisdomEntry(source, preferences).keywords;
-    return keywords.some((keyword) => {
-      const phrase = (normalize(keyword).match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
-      return phrase.length >= 3 && !genericKeywords.has(phrase) && questionWords.includes(` ${phrase} `);
-    });
+    return keywords.some((keyword) => phraseMatches(questionTerms, keyword));
   });
+  // A directly relevant anchor may be joined by retrieved passages whose own teaching overlaps the question;
+  // passages that share only a generic word or the lens are never used as padding.
+  const minimum = requiredBiblicalEvidenceCount(question, candidates.length, topic);
+  if (relevant.length && relevant.length < minimum && !preferred.length && !curatedConnections && sources.length) {
+    for (const source of ranked) {
+      if (relevant.length >= minimum) break;
+      if (relevant.includes(source) || !hasCompleteLocalizedWisdomEntry(source, preferences.language)) continue;
+      const entry = localizedWisdomEntry(source, preferences);
+      const teaching = [entry.principle, entry.context, entry.application, ...entry.questions].join(" ");
+      if (matchingTerms(questionTerms, teaching).length >= 2) relevant.push(source);
+    }
+  }
+  // When no localized, question-specific passage covers the need, fall back to the retrieved anchors for the
+  // concern the question names, with their curated translated explanations, instead of refusing the answer.
+  // A single relevant passage may be joined by a concern anchor to reach the minimum, but only when no
+  // focused or curated counsel already governs the answer.
+  const topUp = relevant.length > 0 && relevant.length < minimum && !preferred.length && !curatedConnections;
+  const counselConcern = topic === "crisis" || !sources.length || (relevant.length && !topUp) ? null : questionConcern(question);
+  const lensCopy = counselConcern ? concernAnchorCopy(counselConcern, preferences.language) : undefined;
+  const anchoredByLens = Boolean(lensCopy) && !relevant.length;
+  if (counselConcern && lensCopy) {
+    for (const reference of concernAnchors[counselConcern]) {
+      if (relevant.length >= (anchoredByLens ? 2 : minimum)) break;
+      const source = candidates.find(({ scripture }) => scripture === reference);
+      if (source && !relevant.some(({ scripture }) => scripture === reference)) relevant.push(source);
+    }
+  }
+  const connections: Record<string, string> | undefined = lensCopy || curatedConnections
+    ? { ...lensCopy?.connections, ...curatedConnections } : undefined;
   const crisisAnchor = topic === "crisis"
     ? candidates.find(({ scripture }) => crisisScriptureConnection(scripture, preferences.language)) ?? candidates[0]
     : undefined;
@@ -289,7 +342,7 @@ export function composeCompanionCounsel(
       reference: source.scripture,
       connection: crisisConnection
         ? `${reference} — ${crisisConnection}`
-        : anchor(reference, curatedConnections?.[source.scripture] ?? (localized ? `${entry.context} ${entry.principle} ${entry.application}` : "")),
+        : anchor(reference, connections?.[source.scripture] ?? (localized ? `${entry.context} ${entry.principle} ${entry.application}` : "")),
       application: localized ? entry.application : "",
     };
   });
@@ -300,7 +353,8 @@ export function composeCompanionCounsel(
     : concern === "holiness" ? [crisis.holinessOpening, crisis.holinessNext]
     : null;
   const opening = focused?.opening ?? copy.opening;
-  const nextStep = focused?.nextStep ?? (evidence[0]?.application ? copy.ordinaryLife(evidence[0].application) : copy.nextStepQuestion);
+  const nextStep = focused?.nextStep ?? (anchoredByLens && lensCopy ? lensCopy.nextStep
+    : evidence[0]?.application ? copy.ordinaryLife(evidence[0].application) : copy.nextStepQuestion);
   const qualifiedCounsel = counselSafetyBoundary(topic, preferences.language);
   const paragraphs = concern === "self_harm"
     ? [crisis.selfHarmOpening, crisis.selfHarmImmediate, crisis.selfHarmFollowUp, evidence[0]?.connection]

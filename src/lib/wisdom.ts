@@ -1,11 +1,12 @@
 import "server-only";
 import { many } from "@/lib/db";
-import { hasCapacityPressure, isCapacityEvidence, preferredCounselReferences } from "@/lib/companion-counsel";
+import { hasCapacityPressure, isCapacityEvidence, lensAnchorReferences, preferredCounselReferences } from "@/lib/companion-counsel";
 import type { Mode } from "@/lib/mode-keys";
 import { scriptureCounselIndex } from "@/lib/scripture-counsel-index";
 import type { WisdomEntryData } from "@/lib/wisdom-data";
 import { canonicalScriptureReference, type LanguageCode } from "@/lib/localization";
 import { scriptureTextMatches } from "@/lib/scripture-text-matches";
+import { meaningfulTerms, phraseMatches } from "@/lib/evidence-relevance";
 
 export type WisdomSource = WisdomEntryData & { id?: string };
 
@@ -166,6 +167,7 @@ function conceptSet(value: string) {
  * returning several references from the same biblical book. */
 export function rankWisdomEvidence(entries: WisdomSource[], query: string, mode: Mode, limit = 8) {
   const words = conceptSet(query);
+  const topicTerms = meaningfulTerms(query);
   const normalizedQuery = [...words].join(" ");
   const emotions = Object.entries(emotionalSignals)
     .filter(([, terms]) => terms.some((term) => normalizedQuery.includes(term)))
@@ -187,7 +189,8 @@ export function rankWisdomEvidence(entries: WisdomSource[], query: string, mode:
     const questionFit = questionTypes.reduce((score, type) =>
       score + (entry.questions.some((value) => conceptSet(value).has(type)) || entryWords.has(type) ? 6 : 0), 0);
     const directReference = normalizedQuery && entry.scripture.toLowerCase().includes(normalizedQuery) ? 30 : 0;
-    return { entry, score: modeFit + emotionalFit + questionFit + Math.min(semanticOverlap, 8) * 2 + directReference };
+    const topicFit = Math.min(entry.keywords.filter((keyword) => phraseMatches(topicTerms, keyword)).length, 2) * 14;
+    return { entry, score: modeFit + emotionalFit + questionFit + Math.min(semanticOverlap, 8) * 2 + directReference + topicFit };
   }).sort((a, b) => b.score - a.score || a.entry.scripture.localeCompare(b.entry.scripture));
 
   const preferred = preferredCounselReferences(query);
@@ -214,5 +217,8 @@ export async function retrieveWisdomEvidence(query: string, mode: Mode, limit = 
   const entries = await getWisdomEntries();
   const requested = new Set(scriptureTextMatches(query, entries.map(({ scripture }) => scripture), language).map(({ scripture }) => scripture));
   const candidates = [...entries.filter(({ scripture }) => requested.has(canonicalScriptureReference(scripture))), ...rankWisdomEvidence(entries, query, mode, limit)];
-  return [...new Map(candidates.map((entry) => [entry.scripture, entry])).values()];
+  // Lens anchors carry curated explanations in every language, so counsel stays grounded even when no
+  // question-specific entry is localized for the reader.
+  const anchors = lensAnchorReferences(query).flatMap((reference) => entries.filter(({ scripture }) => scripture === reference));
+  return [...new Map([...candidates, ...anchors].map((entry) => [entry.scripture, entry])).values()];
 }

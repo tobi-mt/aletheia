@@ -32,6 +32,58 @@
     "opening": "Lójú Bíbélì, ìgbésí ayé jẹ́ láti mọ Ọlọ́run àti láti nífẹ̀ẹ́ aládùúgbò rẹ: láti gba iyì rẹ gẹ́gẹ́ bí ẹ̀bùn oore-ọ̀fẹ́, kí o sì fi hàn nípa ìtọ́jú, ìdájọ́ òdodo àti àánú. O kò nílò láti fi owó, ipò tàbí àṣeyọrí ra ìdí tí o fi wà láàyè.",
     "nextStep": "Ronú nípa ènìyàn kan tí o lè tọ́jú lónìí, kí o sì yan iṣẹ́ rere tàbí ìdájọ́ òdodo kan fún un. Jẹ́ kí ìṣe kékeré yẹn fi ìgbésí ayé tí o fẹ́ dàgbà sínú rẹ̀ hàn."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Òwe yìí fi ìṣètò onísùúrù àti aápọn wé ìpinnu ìkánjú tí ń yọrí sí àìní. Kí o tó ṣe ohunkóhun nípa ọ̀rọ̀ owó yìí, fi àyè sílẹ̀ láti wo iye owó gidi àti ohun tí ọ̀nà kọ̀ọ̀kan yóò ná ọ.",
+      "secondConnection": "Hébérù so òmìnira kúrò nínú ìfẹ́ owó mọ́ ìgbẹ́kẹ̀lé nínú ìlérí Ọlọ́run pé òun kì yóò fi ọ́ sílẹ̀. Ìdààmú owó jẹ́ òótọ́, ṣùgbọ́n ààbò rẹ kò dúró lórí owó nìkan.",
+      "nextStep": "Kọ iye owó gangan sílẹ̀—ohun tí ń wọlé, ohun tí gbọ́dọ̀ jáde, àti gbèsè tí o jẹ—kí o tó ṣe ìlérí owó kankan."
+    },
+    "work": {
+      "firstConnection": "Pọ́ọ̀lù pè wá láti fi gbogbo ọkàn ṣiṣẹ́ bí ẹni tí ń ṣe é fún Olúwa, kì í ṣe fún ìyìn ènìyàn nìkan. Èyí yí ìbéèrè náà padà láti ìtẹ́lọ́rùn gbogbo ènìyàn sí ṣíṣe iṣẹ́ pẹ̀lú òtítọ́ àti ìdúróṣinṣin nínú ipò yìí.",
+      "secondConnection": "Òwe yìí pè ọ́ láti fi iṣẹ́ àti ètò rẹ lé Olúwa lọ́wọ́. Mímú ìpinnu iṣẹ́ yìí wá síwájú Ọlọ́run nínú àdúrà lè fún ọ ní ìbàlẹ̀ ọkàn bí o ṣe ń ronú lé e lórí dáadáa.",
+      "nextStep": "Kọ èsì iṣẹ́ kan tó ṣe pàtàkì jùlọ níbí sílẹ̀, kí o sì dárúkọ ìjíròrò tàbí iṣẹ́ kan tí yóò tì í síwájú lọ́sẹ̀ yìí."
+    },
+    "purpose": {
+      "firstConnection": "Òwe yìí pè ọ́ láti gbẹ́kẹ̀lé Olúwa pẹ̀lú gbogbo ọkàn rẹ dípò kí o gbára lé òye ara rẹ nìkan. Nínú ìbéèrè nípa ọ̀nà ayé rẹ, èyí túmọ̀ sí mímú ètò rẹ tọ Ọlọ́run lọ dípò kí o dá a gbé.",
+      "secondConnection": "Pọ́ọ̀lù sọ pé òye ìfẹ́ Ọlọ́run ń dàgbà nípasẹ̀ ọkàn tí a sọ di tuntun, kì í ṣe nípa títẹ̀lé ìtẹ̀sí àyíká. Kíyèsí àwọn ìrètí tí ń darí ìbéèrè yìí, kí o sì fi wọ́n wé ohun tí o mọ̀ nípa ìwà Ọlọ́run.",
+      "nextStep": "Kọ gbólóhùn kan tí ó ṣàpèjúwe ọ̀nà tí o ń rí, kí o sì pín in pẹ̀lú onígbàgbọ́ tó dàgbà tí o gbẹ́kẹ̀lé; béèrè ohun tí ó kíyèsí."
+    },
+    "generosity": {
+      "firstConnection": "Pọ́ọ̀lù ṣàpèjúwe fífúnni gẹ́gẹ́ bí ohun tí a ń ṣe tinútinú, ní ìwọ̀n ohun tí ènìyàn ní, kì í ṣe nípasẹ̀ ìfipámúni. O lè jẹ́ ọ̀làwọ́ láìfúnni ní ohun tí o kò ní.",
+      "secondConnection": "Pọ́ọ̀lù pè wá láti ru ẹrù ara wa, nígbà tí olúkúlùkù náà ń ru ẹrù tirẹ̀. Ríran ẹnìkan lọ́wọ́ dáadáa lè ní ààlà òtítọ́ nípa ohun tí ó yẹ kí o gbé.",
+      "nextStep": "Ṣáájú ìjíròrò náà, pinnu ohun tí o lè fúnni tinútinú—owó, àkókò tàbí ìrànlọ́wọ́—kí o sì sọ iye tàbí ààlà náà kedere."
+    },
+    "life": {
+      "firstConnection": "Pọ́ọ̀lù pè wá láti mú gbogbo àníyàn wa tọ Ọlọ́run lọ nínú àdúrà pẹ̀lú ìdúpẹ́, ó sì sọ pé àlàáfíà Ọlọ́run yóò ṣọ́ ọkàn wa. O kò nílò láti gbé ẹrù yìí ní ìdákẹ́jẹ́ẹ́ tàbí pẹ̀lú àníyàn.",
+      "secondConnection": "Pọ́ọ̀lù sọ̀rọ̀ nípa sísọ òtítọ́ nínú ìfẹ́ kí àwọn onígbàgbọ́ lè dàgbà pọ̀ nínú Kristi. Nínú ìbáṣepọ̀ tí ó ní ìṣòro tàbí nínú ìdánìkanwà, èyí túmọ̀ sí ìjíròrò òtítọ́ àti onínúure kan dípò ìdákẹ́ tàbí ìkanra.",
+      "nextStep": "Yan ẹnìkan tí o gbẹ́kẹ̀lé, kí o sì sọ fún un ní òtítọ́, ní gbólóhùn kan tàbí méjì, ohun tí ò ń gbé lọ́kàn báyìí."
+    },
+    "grief": {
+      "firstConnection": "Láàrin àdánù ńlá ni a kọ àwọn ẹsẹ wọ̀nyí, wọ́n sì di ìfẹ́ Ọlọ́run tí kì í yẹ̀ àti àánú rẹ̀ tí ó ń di tuntun ní òròòwúrọ̀ mú ṣinṣin. Kò sí ìdí láti kánjú ọ̀fọ̀ tàbí fi pamọ́; ìrètí lè wà pẹ̀lú ìbànújẹ́.",
+      "secondConnection": "Onísáàmù rìn la àfonífojì tó ṣókùnkùn jùlọ kọjá láì bẹ̀rù ibi, nítorí Olùṣọ́-àgùntàn wà pẹ̀lú rẹ̀. A kò ní kí o dá nìkan la àdánù yìí kọjá.",
+      "nextStep": "Ya ìṣẹ́jú díẹ̀ sọ́tọ̀ lónìí láti dárúkọ ìrántí kan tí o dúpẹ́ fún, kí o sì sọ fún ẹnì kan tí o gbẹ́kẹ̀lé bí ara rẹ ṣe rí gan-an."
+    },
+    "forgiveness": {
+      "firstConnection": "Jésù kọ́ni pé nígbà tí ẹnì kan bá ṣẹ̀ ọ́, kí o lọ bá a pẹ̀lú òtítọ́ láti wá àtúnṣe. Ìdáríjì kò túmọ̀ sí díbọ́n pé ìpalára kò ṣẹlẹ̀; ó bẹ̀rẹ̀ pẹ̀lú sísọ òtítọ́ àti wíwá ìlàjà níbi tí ó bá ti wà ní ààbò.",
+      "secondConnection": "Pọ́ọ̀lù pe àwọn onígbàgbọ́ láti máa sọ òtítọ́ nínú ìfẹ́. O lè sọ ohun tó ṣẹlẹ̀ kedere láì gbẹ̀san, ìdáríjì sì lè jẹ́ òótọ́ bí ìgbẹ́kẹ̀lé bá tilẹ̀ nílò àkókò láti tún kọ́.",
+      "nextStep": "Kọ gbólóhùn kan tí ó dárúkọ ohun tí a gbà lọ́wọ́ rẹ, gbàdúrà rẹ̀ sí Ọlọ́run pẹ̀lú òtítọ́, kí o sì pinnu bóyá ìjíròrò tó parọ́rọ́ tí ó sì wà ní ààbò ni ìgbésẹ̀ tó kàn."
+    },
+    "anxiety": {
+      "firstConnection": "Pọ́ọ̀lù pè wá láti mú gbogbo àníyàn wa wá sọ́dọ̀ Ọlọ́run nínú àdúrà pẹ̀lú ọpẹ́, ó sì sọ pé àlàáfíà Ọlọ́run yóò ṣọ́ ọkàn àti èrò. Àdúrà òtítọ́ ni a fi ń kojú àníyàn níbí, kì í ṣe díbọ́n pé gbogbo nǹkan dára.",
+      "secondConnection": "Nípasẹ̀ Àìsáyà, Ọlọ́run sọ fún àwọn ènìyàn rẹ̀ pé kí wọ́n má bẹ̀rù, nítorí ó wà pẹ̀lú wọn láti fún wọn lókun àti láti ràn wọ́n lọ́wọ́. O kò ní láti dá nìkan kojú ìbẹ̀rù ohun tó ń bọ̀.",
+      "nextStep": "Kọ àníyàn náà sílẹ̀ ní pàtó, gbàdúrà rẹ̀ sí Ọlọ́run ní gbólóhùn òtítọ́ kan, kí o sì dárúkọ ìgbésẹ̀ kékeré kan tí o lè gbé lónìí."
+    },
+    "family": {
+      "firstConnection": "Pọ́ọ̀lù pe àwọn onígbàgbọ́ láti máa sọ òtítọ́ nínú ìfẹ́ kí àjọṣepọ̀ lè dàgbà sí ìdàgbàdénú. Nínú ìjà ìdílé, èyí túmọ̀ sí ọ̀rọ̀ òtítọ́ tí a sọ pẹ̀lú ìwà pẹ̀lẹ́ dípò ìdákẹ́, ẹ̀sùn tàbí ìkanra.",
+      "secondConnection": "Jòhánù rọ̀ wá sí ìfẹ́ tí ó hàn nínú ìṣe àti òtítọ́, kì í ṣe ní ọ̀rọ̀ nìkan. Ìṣe ìtọ́jú kékèké tí a ń ṣe déédéé ni a sábà máa fi ń tún àjọṣepọ̀ tímọ́tímọ́ kọ́.",
+      "nextStep": "Yan àkókò kan tó parọ́rọ́ lọ́sẹ̀ yìí láti sọ gbólóhùn òtítọ́ àti onínúure kan fún wọn, kí o sì tẹ̀lé e pẹ̀lú ìṣe ìtọ́jú kékeré kan."
+    },
+    "guidance": {
+      "firstConnection": "Jákọ́bù pe ẹnikẹ́ni tí ọgbọ́n bá kù fún láti béèrè lọ́wọ́ Ọlọ́run, ẹni tí ń fúnni lọ́pọ̀lọpọ̀ láì bá ni wí. O lè mú ìpinnu yìí wá sọ́dọ̀ Ọlọ́run ní gbangba, pẹ̀lú àìdánilójú rẹ.",
+      "secondConnection": "Òwe yìí sọ pé ààbò wà nínú ọ̀pọ̀ olùdámọ̀ràn. Ó dára jù láti dán àwọn ìpinnu ńlá wò pẹ̀lú àwọn ènìyàn tí wọ́n mọ̀ ọ́ àti ipò náà dáadáa.",
+      "nextStep": "Kọ àwọn àṣàyàn rẹ sílẹ̀ pẹ̀lú àǹfààní kan àti ìnáwó kan fún ọ̀kọ̀ọ̀kan, gbàdúrà lé wọn lórí, kí o sì bá ẹnì kan tó gbọ́n tí o gbẹ́kẹ̀lé sọ̀rọ̀ nípa wọn kí o tó pinnu."
+    }
+  },
   "nav": {
     "companion": "Ilé",
     "decisions": "Ìpinnu",

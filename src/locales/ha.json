@@ -32,6 +32,58 @@
     "opening": "A mahangar Littafi Mai Tsarki, rayuwa ita ce sanin Allah da ƙaunar maƙwabcinka: karɓar darajarka a matsayin kyautar alheri, sannan ka nuna ta ta hanyar kulawa mai aminci, adalci da jinƙai. Ba sai ka sami dalilin kasancewarka da rai ta hanyar kuɗi, matsayi ko nasarori ba.",
     "nextStep": "Ka tuna da mutum ɗaya da za ka iya kula da shi yau, ka zaɓi takamaiman aikin alheri ko adalci da za ka yi masa. Bari wannan ƙaramin aiki ya nuna irin rayuwar da kake son bunƙasa."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Wannan karin magana ya bambanta shiri mai haƙuri da ƙwazo da yanke shawara cikin gaggawa da ke kai ga rashi. Kafin ka ɗauki mataki kan wannan batun kuɗi, ka ɗauki lokaci ka ga ainihin adadin kuɗin da abin da kowane zaɓi zai ci maka.",
+      "secondConnection": "Wasiƙa zuwa ga Ibraniyawa ta haɗa 'yanci daga son kuɗi da dogara ga alkawarin Allah cewa ba zai taɓa barin ka ba. Matsin kuɗi gaskiya ne, amma tsaronka bai dogara ga kuɗi kaɗai ba.",
+      "nextStep": "Ka rubuta ainihin adadin kuɗi—abin da ke shigowa, abin da dole ya fita, da bashin da kake ci—kafin ka ɗauki kowane alkawari na kuɗi."
+    },
+    "work": {
+      "firstConnection": "Bulus ya gayyace mu mu yi aiki da dukan zuciya, kamar ga Ubangiji, ba don yabon mutane kaɗai ba. Wannan ya mayar da tambayar daga faranta wa kowa rai zuwa yin aiki da aminci da gaskiya a wannan yanayi.",
+      "secondConnection": "Wannan karin magana ya kira ka ka danƙa wa Ubangiji aikinka da shirye-shiryenka. Kawo wannan shawarar aiki gaban Allah cikin addu'a zai iya kwantar maka da hankali yayin da kake auna ta da kyau.",
+      "nextStep": "Ka rubuta sakamakon aiki ɗaya da ya fi muhimmanci a nan, ka kuma faɗi tattaunawa ko aiki ɗaya da zai ciyar da shi gaba a wannan makon."
+    },
+    "purpose": {
+      "firstConnection": "Wannan karin magana ya kira ka ka dogara ga Ubangiji da dukan zuciyarka maimakon ka dogara ga fahimtarka kaɗai. A tambaya game da alkiblar rayuwarka, wannan na nufin kawo shirye-shiryenka ga Allah maimakon ɗaukar su kai kaɗai.",
+      "secondConnection": "Bulus ya ce fahimtar nufin Allah tana girma ta wurin sabunta tunani, ba ta wurin bin matsin da ke kewaye ba. Ka lura da tsammanin da ke tsara wannan tambaya, ka gwada su da abin da ka sani game da halin Allah.",
+      "nextStep": "Ka rubuta jimla ɗaya da ke bayyana alkiblar da kake gani, ka raba ta da wani mumini balagagge da ka amince da shi, ka tambaye shi abin da ya lura."
+    },
+    "generosity": {
+      "firstConnection": "Bulus ya bayyana bayarwa a matsayin abin da ake yi da yardar rai, gwargwadon abin da mutum yake da shi, ba ta wurin tilastawa ba. Kana iya zama mai karimci ba tare da ka ba da abin da ba ka da shi ba.",
+      "secondConnection": "Bulus ya kira mu mu ɗauki nauyin juna, yayin da kowa kuma yake ɗaukar nasa kayan. Taimakon mutum da kyau zai iya haɗawa da iyaka ta gaskiya game da abin da ya kamata ka ɗauka.",
+      "nextStep": "Kafin tattaunawar, ka yanke shawarar abin da za ka iya bayarwa da yardar rai—kuɗi, lokaci ko taimako na zahiri—ka faɗi adadin ko iyakar a fili."
+    },
+    "life": {
+      "firstConnection": "Bulus ya gayyace mu mu kawo kowace damuwa ga Allah cikin addu'a tare da godiya, ya kuma ce salamar Allah za ta tsare zuciya. Ba sai ka ɗauki wannan cikin shiru ko da damuwa ta neman sarrafa komai ba.",
+      "secondConnection": "Bulus ya yi magana game da faɗin gaskiya cikin ƙauna domin masu bi su yi girma tare cikin Almasihu. A dangantakar da ke da matsala ko cikin kaɗaici, wannan na nufin tattaunawa ɗaya ta gaskiya da alheri maimakon shiru ko tsanani.",
+      "nextStep": "Ka zaɓi mutum ɗaya da ka amince da shi, ka faɗa masa da gaskiya, cikin jimla ɗaya ko biyu, abin da kake ɗauke da shi yanzu."
+    },
+    "grief": {
+      "firstConnection": "An rubuta waɗannan ayoyi a tsakiyar babban rashi, kuma sun riƙe ƙaunar Allah marar canzawa da jinƙansa da ke sabuntuwa kowace safiya. Ba sai an gaggauta baƙin ciki ko a ɓoye shi ba; bege na iya kasancewa tare da baƙin ciki.",
+      "secondConnection": "Mai zabura ya bi ta kwari mafi duhu bai ji tsoron wata masifa ba, domin Makiyayi yana tare da shi. Ba a ce ka bi ta wannan rashi kai kaɗai ba.",
+      "nextStep": "Ka keɓe 'yan mintoci na natsuwa yau don ka ambaci wani abin tunawa da kake godiya a kansa, ka kuma faɗa wa wani da ka amince da shi yadda kake ji da gaske."
+    },
+    "forgiveness": {
+      "firstConnection": "Yesu ya koyar cewa idan wani ya yi maka laifi, ka je wurinsa da gaskiya domin a gyara. Gafartawa ba ta nufin yin kamar ba a ji ciwo ba; tana farawa da faɗin gaskiya da neman sulhu inda yake da aminci.",
+      "secondConnection": "Bulus ya kira masu bi su faɗi gaskiya cikin ƙauna. Za ka iya bayyana abin da ya faru a fili ba tare da neman ramuwa ba, kuma gafara na iya zama ta gaske ko da amincewa na bukatar lokaci kafin ta dawo.",
+      "nextStep": "Ka rubuta jimla ɗaya da ke bayyana abin da aka ƙwace maka, ka gabatar da ita ga Allah cikin addu'a da gaskiya, sannan ka yanke shawara ko tattaunawa cikin natsuwa da aminci ita ce mataki na gaba."
+    },
+    "anxiety": {
+      "firstConnection": "Bulus ya gayyace mu mu kawo kowace damuwa ga Allah cikin addu'a tare da godiya, ya kuma ce salamar Allah za ta tsare zuciya da tunani. A nan ana fuskantar damuwa da addu'a ta gaskiya, ba ta yin kamar komai yana lafiya ba.",
+      "secondConnection": "Ta bakin Ishaya, Allah ya gaya wa mutanensa kada su ji tsoro, domin yana tare da su don ya ƙarfafa su ya kuma taimake su. Ba sai ka fuskanci tsoron abin da ke gaba kai kaɗai ba.",
+      "nextStep": "Ka rubuta takamaiman damuwar, ka gabatar da ita ga Allah cikin jimla ɗaya ta gaskiya, sannan ka ambaci ƙaramin mataki guda da za ka iya ɗauka yau."
+    },
+    "family": {
+      "firstConnection": "Bulus ya kira masu bi su faɗi gaskiya cikin ƙauna domin dangantaka ta girma zuwa ga balaga. A cikin rikicin iyali, hakan yana nufin kalmomin gaskiya da aka faɗa cikin tawali'u maimakon shiru, zargi ko tsauri.",
+      "secondConnection": "Yohanna ya ƙarfafa mu mu nuna ƙauna a aikace da kuma gaskiya, ba a baki kawai ba. Ana sake gina dangantaka ta kusa sau da yawa ta ƙananan ayyukan kulawa da ake yi a kai a kai.",
+      "nextStep": "Ka zaɓi lokaci ɗaya na natsuwa a wannan makon don ka faɗa musu jimla ɗaya ta gaskiya mai cike da kirki, sannan ka bi ta da ƙaramin aikin kulawa guda."
+    },
+    "guidance": {
+      "firstConnection": "Yakubu ya gayyaci duk wanda ba shi da hikima ya roƙi Allah, wanda yake bayarwa a yalwace ba tare da zargi ba. Za ka iya kawo wannan shawara gaban Allah a fili, har da rashin tabbacinka.",
+      "secondConnection": "Wannan karin magana ya ce akwai aminci cikin yawan masu ba da shawara. Manyan shawarwari sun fi kyau a gwada su tare da mutanen da suka san ka da kuma halin da ake ciki sosai.",
+      "nextStep": "Ka rubuta zaɓuɓɓukanka tare da fa'ida ɗaya da asara ɗaya ta gaskiya ga kowanne, ka yi addu'a a kansu, sannan ka tattauna su da wani mai hikima da ka amince da shi kafin ka yanke shawara."
+    }
+  },
   "nav": {
     "companion": "Gida",
     "decisions": "Shawara",

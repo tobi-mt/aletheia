@@ -32,6 +32,58 @@
     "opening": "From a biblical perspective, life is about knowing God and loving your neighbor: receiving your worth as a gift of grace, then living it out through faithful care, justice, and mercy. You do not have to earn a reason to exist through money, status, or achievement.",
     "nextStep": "Name one person you can care for today, and choose one concrete act of kindness or justice for them. Let that small act express the life you want to grow into."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "This proverb contrasts patient, diligent planning with hasty decisions that lead to lack. Before you act on this money question, slow down enough to see the real numbers and what each option costs.",
+      "secondConnection": "Hebrews links freedom from the love of money to trusting God's promise never to leave you. Financial pressure is real, but your security does not rest on money alone.",
+      "nextStep": "Write down the exact amounts involved—what comes in, what must go out, and what is owed—before you make any financial commitment."
+    },
+    "work": {
+      "firstConnection": "Paul invites believers to work wholeheartedly, as for the Lord rather than only for human approval. That shifts the question from pleasing everyone to working faithfully and honestly in this situation.",
+      "secondConnection": "This proverb calls you to commit your work and plans to the Lord. Bringing this work decision to God in prayer can steady you while you weigh it carefully.",
+      "nextStep": "Write down the one work outcome that matters most here, and name one conversation or task that would move it forward this week."
+    },
+    "purpose": {
+      "firstConnection": "This proverb calls you to trust the Lord with your whole heart rather than leaning only on your own understanding. In a question about direction, that means bringing your plans to God instead of carrying them alone.",
+      "secondConnection": "Paul says discernment of God's will grows through a renewed mind, not by conforming to the pressure around you. Notice which expectations are shaping this question, and test them against what you know of God's character.",
+      "nextStep": "Write one sentence describing the direction you sense, then share it with a mature believer you trust and ask what they notice."
+    },
+    "generosity": {
+      "firstConnection": "Paul describes giving as willing and proportionate to what a person has, not driven by pressure. You can be generous without giving what you do not have.",
+      "secondConnection": "Paul calls believers to carry one another's burdens while each also carries their own load. Helping someone well can include honest limits about what is yours to carry.",
+      "nextStep": "Before the conversation, decide what you can give freely—money, time, or practical help—and state that amount or limit clearly."
+    },
+    "life": {
+      "firstConnection": "Paul invites believers to bring every worry to God in prayer with thanksgiving, and says God's peace will guard their hearts. You do not have to carry this in silence or anxious control.",
+      "secondConnection": "Paul describes speaking the truth in love so that believers grow together toward maturity in Christ. In strained relationships or isolation, that means one honest, kind conversation rather than silence or harshness.",
+      "nextStep": "Choose one trusted person and tell them honestly, in a sentence or two, what you are carrying right now."
+    },
+    "grief": {
+      "firstConnection": "Written amid devastating loss, these verses hold on to God's steadfast love and mercies that are new every morning. Grief does not have to be rushed or hidden; hope can sit alongside sorrow.",
+      "secondConnection": "The psalmist walks through the darkest valley and fears no evil because the Shepherd is with him. You are not asked to walk through this loss alone.",
+      "nextStep": "Set aside a few quiet minutes today to name one memory you are grateful for, and tell one trusted person how you are really doing."
+    },
+    "forgiveness": {
+      "firstConnection": "Jesus teaches that when someone wrongs you, you go to them honestly to seek repair. Forgiveness does not mean pretending the hurt didn't happen; it starts with telling the truth and seeking reconciliation where it is safe.",
+      "secondConnection": "Paul calls believers to speak the truth in love. You can name what happened clearly while refusing revenge, and forgiveness can be real even when trust needs time to be rebuilt.",
+      "nextStep": "Write one sentence naming what was taken from you, pray it honestly to God, and decide whether a calm, safe conversation is the right next step."
+    },
+    "anxiety": {
+      "firstConnection": "Paul invites us to bring every worry to God in prayer with thanksgiving, and says God's peace will guard the heart and mind. Anxiety is met here with honest prayer, not with pretending everything is fine.",
+      "secondConnection": "Through Isaiah, God tells his people not to fear because he is with them to strengthen and help them. Fear about what lies ahead does not have to be faced alone.",
+      "nextStep": "Write down the specific worry, pray it to God in one honest sentence, and name one small, concrete step you can take today."
+    },
+    "family": {
+      "firstConnection": "Paul calls believers to speak the truth in love so that relationships grow toward maturity. In family tension, that means honest words spoken gently rather than silence, blame, or harshness.",
+      "secondConnection": "John urges love that shows up in action and truth, not only in words. Close relationships are often rebuilt through small, consistent acts of care.",
+      "nextStep": "Choose one calm moment this week to say one honest, kind sentence to them, and follow it with one small act of care."
+    },
+    "guidance": {
+      "firstConnection": "James invites anyone who lacks wisdom to ask God, who gives generously without finding fault. You can bring this decision to God openly, uncertainty included.",
+      "secondConnection": "This proverb says that safety comes through many counselors. Big decisions are best tested with people who know you and the situation well.",
+      "nextStep": "Write down your options with one honest benefit and cost for each, pray over them, and talk them through with one wise, trusted person before deciding."
+    }
+  },
   "nav": {
     "companion": "Home",
     "decisions": "Decisions",

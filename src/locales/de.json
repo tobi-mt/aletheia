@@ -32,6 +32,58 @@
     "opening": "Aus biblischer Sicht geht es im Leben darum, Gott zu kennen und den Nächsten zu lieben: den eigenen Wert als Geschenk der Gnade anzunehmen und ihn durch treue Fürsorge, Gerechtigkeit und Barmherzigkeit zu leben. Du musst dir keine Daseinsberechtigung durch Geld, Status oder Leistung verdienen.",
     "nextStep": "Denke an einen Menschen, für den du heute da sein kannst, und wähle eine konkrete Tat der Freundlichkeit oder Gerechtigkeit. Lass diesen kleinen Schritt das Leben ausdrücken, in das du hineinwachsen möchtest."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Dieses Sprichwort stellt geduldige, sorgfältige Planung hastigen Entscheidungen gegenüber, die zu Mangel führen. Bevor du in dieser Geldfrage handelst, nimm dir Zeit, die tatsächlichen Zahlen und die Kosten jeder Option anzusehen.",
+      "secondConnection": "Der Hebräerbrief verbindet die Freiheit von der Geldliebe mit dem Vertrauen auf Gottes Zusage, dich nie zu verlassen. Finanzieller Druck ist real, aber deine Sicherheit hängt nicht allein am Geld.",
+      "nextStep": "Schreib die genauen Beträge auf – was hereinkommt, was hinausgehen muss und was du schuldest –, bevor du eine finanzielle Verpflichtung eingehst."
+    },
+    "work": {
+      "firstConnection": "Paulus lädt dazu ein, von Herzen zu arbeiten, als für den Herrn und nicht nur für die Anerkennung von Menschen. Damit geht es nicht mehr darum, es allen recht zu machen, sondern in dieser Lage treu und ehrlich zu arbeiten.",
+      "secondConnection": "Dieses Sprichwort ruft dazu auf, dem Herrn deine Arbeit und deine Pläne anzuvertrauen. Diese berufliche Entscheidung im Gebet vor Gott zu bringen, kann dir Ruhe geben, während du sie sorgfältig abwägst.",
+      "nextStep": "Schreib das eine berufliche Ergebnis auf, das hier am meisten zählt, und nenne ein Gespräch oder eine Aufgabe, die es diese Woche voranbringt."
+    },
+    "purpose": {
+      "firstConnection": "Dieses Sprichwort ruft dazu auf, dem Herrn von ganzem Herzen zu vertrauen, statt dich nur auf deinen eigenen Verstand zu verlassen. Bei einer Frage nach der Richtung heißt das, deine Pläne zu Gott zu bringen, statt sie allein zu tragen.",
+      "secondConnection": "Paulus sagt, dass das Erkennen von Gottes Willen durch ein erneuertes Denken wächst, nicht durch Anpassung an den Druck der Umgebung. Achte darauf, welche Erwartungen diese Frage prägen, und prüfe sie an dem, was du über Gottes Wesen weißt.",
+      "nextStep": "Schreib in einem Satz auf, welche Richtung du wahrnimmst, und teile ihn mit einem reifen Christen, dem du vertraust; frag, was ihm auffällt."
+    },
+    "generosity": {
+      "firstConnection": "Paulus beschreibt das Geben als freiwillig und im Verhältnis zu dem, was jemand hat, nicht als Ergebnis von Druck. Du kannst großzügig sein, ohne zu geben, was du nicht hast.",
+      "secondConnection": "Paulus ruft dazu auf, einander die Lasten zu tragen, während zugleich jeder seine eigene Last trägt. Gut zu helfen kann ehrliche Grenzen darüber einschließen, was deine Last ist.",
+      "nextStep": "Entscheide vor dem Gespräch, was du frei geben kannst – Geld, Zeit oder praktische Hilfe –, und nenne diesen Betrag oder diese Grenze klar."
+    },
+    "life": {
+      "firstConnection": "Paulus lädt dazu ein, jede Sorge im Gebet mit Dank vor Gott zu bringen, und sagt, dass Gottes Frieden das Herz bewahren wird. Du musst das nicht schweigend oder mit ängstlicher Kontrolle tragen.",
+      "secondConnection": "Paulus spricht davon, die Wahrheit in Liebe zu sagen, damit Gläubige gemeinsam zur Reife in Christus wachsen. In belasteten Beziehungen oder in Einsamkeit bedeutet das ein ehrliches, freundliches Gespräch statt Schweigen oder Härte.",
+      "nextStep": "Wähle eine Person, der du vertraust, und sag ihr ehrlich in ein oder zwei Sätzen, was du gerade trägst."
+    },
+    "grief": {
+      "firstConnection": "Mitten in einem schweren Verlust geschrieben, halten diese Verse an Gottes treuer Liebe und seiner Barmherzigkeit fest, die jeden Morgen neu ist. Trauer muss weder beschleunigt noch versteckt werden; Hoffnung kann neben dem Schmerz bestehen.",
+      "secondConnection": "Der Psalmbeter geht durch das finsterste Tal und fürchtet kein Unglück, weil der Hirte bei ihm ist. Du musst diesen Verlust nicht allein durchstehen.",
+      "nextStep": "Nimm dir heute ein paar stille Minuten, um eine Erinnerung zu benennen, für die du dankbar bist, und erzähle einem vertrauten Menschen, wie es dir wirklich geht."
+    },
+    "forgiveness": {
+      "firstConnection": "Jesus lehrt: Wenn dir jemand Unrecht tut, geh ehrlich auf ihn zu und suche die Klärung. Vergebung heißt nicht, so zu tun, als wäre nichts geschehen; sie beginnt damit, die Wahrheit zu sagen und Versöhnung zu suchen, wo das sicher ist.",
+      "secondConnection": "Paulus ruft dazu auf, die Wahrheit in Liebe zu sagen. Du kannst klar benennen, was passiert ist, und trotzdem auf Rache verzichten; Vergebung kann echt sein, auch wenn Vertrauen Zeit braucht, um wieder zu wachsen.",
+      "nextStep": "Schreib einen Satz auf, der benennt, was dir genommen wurde, bring ihn ehrlich im Gebet vor Gott und entscheide, ob ein ruhiges, sicheres Gespräch der richtige nächste Schritt ist."
+    },
+    "anxiety": {
+      "firstConnection": "Paulus lädt uns ein, jede Sorge im Gebet mit Dank vor Gott zu bringen, und sagt, dass Gottes Frieden Herz und Gedanken bewahren wird. Angst begegnet hier ehrlichem Gebet, nicht dem Vortäuschen, dass alles gut ist.",
+      "secondConnection": "Durch Jesaja sagt Gott seinem Volk, es solle sich nicht fürchten, denn er ist bei ihm, um es zu stärken und ihm zu helfen. Der Angst vor dem, was kommt, musst du nicht allein begegnen.",
+      "nextStep": "Schreib die konkrete Sorge auf, bring sie in einem ehrlichen Satz im Gebet vor Gott und benenne einen kleinen, konkreten Schritt, den du heute gehen kannst."
+    },
+    "family": {
+      "firstConnection": "Paulus ruft dazu auf, die Wahrheit in Liebe zu sagen, damit Beziehungen zur Reife wachsen. Bei Spannungen in der Familie heißt das: ehrliche Worte, sanft gesagt, statt Schweigen, Vorwürfen oder Härte.",
+      "secondConnection": "Johannes ruft zu einer Liebe auf, die sich in Tat und Wahrheit zeigt, nicht nur in Worten. Enge Beziehungen werden oft durch kleine, beständige Zeichen der Fürsorge wieder aufgebaut.",
+      "nextStep": "Wähle diese Woche einen ruhigen Moment, um ihm oder ihr einen ehrlichen, freundlichen Satz zu sagen, und lass eine kleine Geste der Fürsorge folgen."
+    },
+    "guidance": {
+      "firstConnection": "Jakobus lädt jeden, dem Weisheit fehlt, ein, Gott darum zu bitten, der gern und ohne Vorwurf gibt. Du kannst diese Entscheidung offen vor Gott bringen, samt deiner Unsicherheit.",
+      "secondConnection": "Dieses Sprichwort sagt, dass Sicherheit durch viele Ratgeber kommt. Große Entscheidungen prüfst du am besten mit Menschen, die dich und die Lage gut kennen.",
+      "nextStep": "Schreib deine Optionen mit je einem ehrlichen Vorteil und Nachteil auf, bete darüber und besprich sie mit einem weisen, vertrauten Menschen, bevor du entscheidest."
+    }
+  },
   "nav": {
     "companion": "Start",
     "decisions": "Entscheidungen",

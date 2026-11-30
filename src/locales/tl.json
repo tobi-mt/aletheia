@@ -32,6 +32,58 @@
     "opening": "Sa pananaw ng Biblia, ang buhay ay tungkol sa pagkilala sa Diyos at pagmamahal sa kapwa: pagtanggap sa iyong halaga bilang kaloob ng biyaya, at pagsasabuhay nito sa tapat na pag-aalaga, katarungan, at awa. Hindi mo kailangang kitain ang dahilan ng iyong pag-iral sa pamamagitan ng pera, katayuan, o tagumpay.",
     "nextStep": "Mag-isip ng isang taong maaari mong alagaan ngayon, at pumili ng isang tiyak na gawa ng kabutihan o katarungan para sa kanya. Hayaan ang maliit na gawaing iyon na magpahayag ng buhay na nais mong linangin."
   },
+  "counselLensAnchors": {
+    "money": {
+      "firstConnection": "Ikinukumpara ng kawikaang ito ang matiyaga at masipag na pagpaplano sa padalos-dalos na pasya na humahantong sa kakulangan. Bago ka kumilos sa usaping ito ng pera, maglaan ng oras upang makita ang totoong halaga at ang kapalit ng bawat pagpipilian.",
+      "secondConnection": "Iniuugnay ng Hebreo ang kalayaan mula sa pag-ibig sa salapi sa pagtitiwala sa pangako ng Diyos na hindi ka niya iiwan. Totoo ang presyon sa pananalapi, ngunit hindi lamang sa pera nakasalalay ang iyong seguridad.",
+      "nextStep": "Isulat ang eksaktong halaga—ang pumapasok, ang kailangang lumabas, at ang utang mo—bago ka pumasok sa anumang pangakong pinansyal."
+    },
+    "work": {
+      "firstConnection": "Inaanyayahan tayo ni Pablo na magtrabaho nang buong puso, na para sa Panginoon at hindi lamang para sa papuri ng tao. Binabago nito ang tanong: hindi na ito tungkol sa pagpapasaya sa lahat, kundi sa paggawang tapat at may integridad sa sitwasyong ito.",
+      "secondConnection": "Inaanyayahan ka ng kawikaang ito na ipagkatiwala sa Panginoon ang iyong gawain at mga plano. Ang pagdadala ng pasyang ito sa trabaho sa Diyos sa panalangin ay makapagbibigay sa iyo ng kapanatagan habang maingat mo itong tinitimbang.",
+      "nextStep": "Isulat ang isang resulta sa trabaho na pinakamahalaga rito, at pangalanan ang isang usapan o gawain na magpapausad dito ngayong linggo."
+    },
+    "purpose": {
+      "firstConnection": "Tinatawag ka ng kawikaang ito na magtiwala sa Panginoon nang buong puso sa halip na umasa lamang sa sarili mong pang-unawa. Sa tanong tungkol sa direksiyon ng buhay, ibig sabihin nito ay dalhin sa Diyos ang iyong mga plano sa halip na pasanin ang mga ito nang mag-isa.",
+      "secondConnection": "Sinasabi ni Pablo na lumalago ang pagkilala sa kalooban ng Diyos sa pamamagitan ng binagong pag-iisip, hindi sa pagsunod sa presyon ng paligid. Pansinin kung aling mga inaasahan ang humuhubog sa tanong na ito, at subukin ang mga ito ayon sa alam mo tungkol sa katangian ng Diyos.",
+      "nextStep": "Isulat sa isang pangungusap ang direksiyong nararamdaman mo, at ibahagi ito sa isang mature na mananampalatayang pinagkakatiwalaan mo; itanong kung ano ang napapansin niya."
+    },
+    "generosity": {
+      "firstConnection": "Inilalarawan ni Pablo ang pagbibigay bilang kusang-loob at ayon sa kung ano ang mayroon ang tao, hindi dahil sa presyon. Maaari kang maging mapagbigay nang hindi ibinibigay ang wala sa iyo.",
+      "secondConnection": "Tinatawag tayo ni Pablo na magdala ng pasanin ng isa't isa, habang ang bawat isa ay nagdadala rin ng sarili niyang pasan. Ang mabuting pagtulong ay maaaring may kasamang tapat na hangganan sa kung ano ang dapat mong pasanin.",
+      "nextStep": "Bago ang usapan, pagpasyahan kung ano ang kaya mong ibigay nang maluwag—pera, oras, o praktikal na tulong—at sabihin nang malinaw ang halaga o hangganang iyon."
+    },
+    "life": {
+      "firstConnection": "Inaanyayahan tayo ni Pablo na dalhin sa Diyos ang bawat alalahanin sa panalangin na may pasasalamat, at sinasabi niyang iingatan ng kapayapaan ng Diyos ang puso. Hindi mo kailangang pasanin ito nang tahimik o nang may balisang pagkontrol.",
+      "secondConnection": "Sinasabi ni Pablo na magsalita ng katotohanan nang may pag-ibig upang sama-samang lumago ang mga mananampalataya kay Cristo. Sa mga relasyong may tensiyon o sa pag-iisa, ibig sabihin nito ay isang tapat at mabait na pag-uusap sa halip na pananahimik o kabagsikan.",
+      "nextStep": "Pumili ng isang taong pinagkakatiwalaan mo at sabihin sa kanya nang tapat, sa isa o dalawang pangungusap, kung ano ang pinapasan mo ngayon."
+    },
+    "grief": {
+      "firstConnection": "Isinulat sa gitna ng matinding pagkawala, kumakapit ang mga talatang ito sa matatag na pag-ibig ng Diyos at sa Kanyang mga awa na bago tuwing umaga. Hindi kailangang madaliin o itago ang pagdadalamhati; maaaring magkasama ang pag-asa at kalungkutan.",
+      "secondConnection": "Dumaan ang mang-aawit sa pinakamadilim na lambak nang hindi natatakot sa anumang masama, dahil kasama niya ang Pastol. Hindi mo kailangang harapin nang mag-isa ang pagkawalang ito.",
+      "nextStep": "Maglaan ngayon ng ilang tahimik na minuto para pangalanan ang isang alaala na ipinagpapasalamat mo, at sabihin sa isang taong pinagkakatiwalaan mo kung kumusta ka talaga."
+    },
+    "forgiveness": {
+      "firstConnection": "Itinuro ni Jesus na kapag may nagkasala sa iyo, lapitan mo siya nang tapat upang hanapin ang pag-aayos. Ang pagpapatawad ay hindi pagkukunwaring walang nangyaring sakit; nagsisimula ito sa pagsasabi ng totoo at paghahanap ng pagkakasundo kung ligtas.",
+      "secondConnection": "Tinatawag ni Pablo ang mga mananampalataya na magsalita ng katotohanan nang may pag-ibig. Maaari mong sabihin nang malinaw ang nangyari nang hindi naghihiganti, at maaaring totoo ang pagpapatawad kahit kailangan ng panahon para muling mabuo ang tiwala.",
+      "nextStep": "Sumulat ng isang pangungusap na nagsasabi kung ano ang nawala sa iyo, ipanalangin ito nang tapat sa Diyos, at pagpasyahan kung ang isang mahinahon at ligtas na pag-uusap ang tamang susunod na hakbang."
+    },
+    "anxiety": {
+      "firstConnection": "Inaanyayahan tayo ni Pablo na dalhin sa Diyos ang bawat alalahanin sa panalangin na may pasasalamat, at sinasabi niyang babantayan ng kapayapaan ng Diyos ang puso at isip. Hinaharap dito ang pagkabalisa sa tapat na panalangin, hindi sa pagkukunwaring maayos ang lahat.",
+      "secondConnection": "Sa pamamagitan ni Isaias, sinabi ng Diyos sa Kanyang bayan na huwag matakot, dahil kasama Niya sila upang palakasin at tulungan. Hindi mo kailangang harapin nang mag-isa ang takot sa hinaharap.",
+      "nextStep": "Isulat ang tiyak na alalahanin, ipanalangin ito sa Diyos sa isang tapat na pangungusap, at pangalanan ang isang maliit at kongkretong hakbang na magagawa mo ngayon."
+    },
+    "family": {
+      "firstConnection": "Tinatawag ni Pablo ang mga mananampalataya na magsalita ng katotohanan nang may pag-ibig upang lumago ang mga relasyon tungo sa kahustuhan. Sa tensiyon sa pamilya, nangangahulugan ito ng tapat na salitang binibigkas nang mahinahon sa halip na pananahimik, paninisi, o kabagsikan.",
+      "secondConnection": "Hinihikayat tayo ni Juan sa pag-ibig na nakikita sa gawa at katotohanan, hindi lamang sa salita. Kadalasang muling nabubuo ang malalapit na relasyon sa maliliit at tuloy-tuloy na gawa ng malasakit.",
+      "nextStep": "Pumili ng isang mahinahong sandali ngayong linggo para magsabi sa kanila ng isang tapat at mabait na pangungusap, at sundan ito ng isang maliit na gawa ng malasakit."
+    },
+    "guidance": {
+      "firstConnection": "Inaanyayahan ni Santiago ang sinumang kulang sa karunungan na humingi sa Diyos, na nagbibigay nang sagana nang hindi nanunumbat. Maaari mong dalhin nang bukas sa Diyos ang desisyong ito, pati ang iyong pag-aalinlangan.",
+      "secondConnection": "Sinasabi ng kawikaang ito na may kaligtasan sa maraming tagapayo. Mas mainam na subukin ang malalaking desisyon kasama ang mga taong lubos na nakakakilala sa iyo at sa sitwasyon.",
+      "nextStep": "Isulat ang iyong mga pagpipilian na may tig-isang tapat na pakinabang at kapalit, ipanalangin ang mga ito, at pag-usapan kasama ang isang marunong at pinagkakatiwalaang tao bago magpasya."
+    }
+  },
   "nav": {
     "companion": "Bahay",
     "decisions": "Mga Pasya",
