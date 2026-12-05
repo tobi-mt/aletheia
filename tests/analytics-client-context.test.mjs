@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAnalyticsClient, normalizeAnalyticsRuntime } from "../src/lib/analytics-client-context.ts";
+import { classifyAnalyticsClient, isGeoEnrichmentEnabled, normalizeAnalyticsRuntime } from "../src/lib/analytics-client-context.ts";
 
 test("analytics client classification distinguishes native apps, PWA hints, and browsers", () => {
   const ios = classifyAnalyticsClient(
@@ -37,4 +37,21 @@ test("untrusted runtime values fail closed", () => {
   assert.equal(normalizeAnalyticsRuntime("ios_app"), "ios_app");
   assert.equal(normalizeAnalyticsRuntime("precise-device-id"), "unknown");
   assert.equal(normalizeAnalyticsRuntime(null), "unknown");
+});
+
+test("geo enrichment is reported with the same default the event collector uses", () => {
+  assert.equal(isGeoEnrichmentEnabled(undefined), true);
+  assert.equal(isGeoEnrichmentEnabled("true"), true);
+  assert.equal(isGeoEnrichmentEnabled(" FALSE "), false);
+});
+
+test("native app shells without a device hint report their OS and an unknown device", () => {
+  const ios = classifyAnalyticsClient("App/10026 CFNetwork/3896.300.71.2.4 Darwin/27.3.0", "ios_app");
+  assert.equal(ios.osFamily, "ios");
+  assert.equal(ios.deviceClass, "unknown");
+  const android = classifyAnalyticsClient("okhttp/4.12.0", "android_app");
+  assert.equal(android.osFamily, "android");
+  assert.equal(android.deviceClass, "unknown");
+  // Browsers keep the user-agent classification.
+  assert.equal(classifyAnalyticsClient("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0", "web").deviceClass, "desktop");
 });

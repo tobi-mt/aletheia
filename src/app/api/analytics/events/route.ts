@@ -4,9 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { deriveTrafficLabel, trackEvent } from "@/lib/analytics";
 import { checkRateLimit, getClientIdentity, rateLimitHeaders } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/request";
-import { classifyAnalyticsClient } from "@/lib/analytics-client-context";
-
-const GEO_ENRICHMENT_ENABLED = process.env.ANALYTICS_GEO_ENRICHMENT_ENABLED !== "false";
+import { classifyAnalyticsClient, isGeoEnrichmentEnabled } from "@/lib/analytics-client-context";
+import { countryFromTimeZone, normalizeTimeZone } from "@/lib/timezone-country";
 
 function readCoarseGeo(headerStore: Awaited<ReturnType<typeof headers>>) {
   const country =
@@ -65,13 +64,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, skipped: "automation" }, { headers: rateLimitHeaders(rateLimit) });
   }
 
-  const coarseGeo = GEO_ENRICHMENT_ENABLED ? readCoarseGeo(headerStore) : { country: null, region: null };
+  const geoEnabled = isGeoEnrichmentEnabled();
+  const coarseGeo = geoEnabled ? readCoarseGeo(headerStore) : { country: null, region: null };
+  // Railway (our host) sends no edge geo headers, so the device time zone is the fallback country signal.
+  const timeZone = geoEnabled ? normalizeTimeZone(body.metadata?.time_zone) : null;
+  const timeZoneCountry = coarseGeo.country ? null : countryFromTimeZone(timeZone);
   const clientContext = classifyAnalyticsClient(userAgent, body.metadata?.runtime);
   const systemMetadata = {
     traffic_source: traffic.source,
     traffic_environment: traffic.environment,
-    geo_country: coarseGeo.country,
+    geo_country: coarseGeo.country ?? timeZoneCountry,
     geo_region: coarseGeo.region,
+    geo_source: coarseGeo.country ? "edge" : timeZoneCountry ? "time_zone" : null,
+    time_zone: timeZone,
     runtime: clientContext.runtime,
     device_class: clientContext.deviceClass,
     os_family: clientContext.osFamily,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { analyticsSummary } from "@/lib/analytics";
 import { apiError } from "@/lib/api-errors";
+import { isGeoEnrichmentEnabled } from "@/lib/analytics-client-context";
 
 export type AnalyticsSummaryRouteDeps = {
   analyticsSummary: typeof analyticsSummary;
@@ -30,7 +31,7 @@ export async function getAnalyticsSummaryRoute(
     acquisition: url.searchParams.get("acquisition") || undefined,
     language: url.searchParams.get("language") || undefined,
   } as const;
-  const geoEnrichmentEnabled = process.env.ANALYTICS_GEO_ENRICHMENT_ENABLED === "true";
+  const geoEnrichmentEnabled = isGeoEnrichmentEnabled();
 
   if (!secret || token !== secret) {
     return apiError(401, "permission_denied", "Unauthorized");

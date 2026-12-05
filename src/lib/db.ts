@@ -774,6 +774,7 @@ async function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS analytics_events_name_created_idx ON analytics_events(event_name, created_at DESC);
     CREATE INDEX IF NOT EXISTS analytics_events_user_created_idx ON analytics_events(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS analytics_events_anon_created_idx ON analytics_events(anon_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS analytics_events_identity_link_idx ON analytics_events(anon_id, created_at DESC) INCLUDE (user_id) WHERE anon_id IS NOT NULL AND user_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS challenge_progress (
       id TEXT PRIMARY KEY,

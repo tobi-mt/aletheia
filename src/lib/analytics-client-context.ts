@@ -20,9 +20,11 @@ export function classifyAnalyticsClient(userAgent: string | null | undefined, ru
   const runtime = normalizeAnalyticsRuntime(runtimeValue);
   const isTablet = /ipad|tablet|kindle|silk/.test(ua) || (/android/.test(ua) && !/mobile/.test(ua));
   const isMobile = !isTablet && /iphone|ipod|android|mobile/.test(ua);
-  const osFamily = /iphone|ipad|ipod/.test(ua)
+  const isNative = runtime === "ios_app" || runtime === "android_app";
+  // Native shells may send a bare CFNetwork/okhttp agent; the runtime is the reliable OS signal there.
+  const osFamily = runtime === "ios_app" || /iphone|ipad|ipod/.test(ua)
     ? "ios"
-    : /android/.test(ua)
+    : runtime === "android_app" || /android/.test(ua)
       ? "android"
       : /windows/.test(ua)
         ? "windows"
@@ -45,8 +47,13 @@ export function classifyAnalyticsClient(userAgent: string | null | undefined, ru
 
   return {
     runtime,
-    deviceClass: isTablet ? "tablet" : isMobile ? "mobile" : ua ? "desktop" : "unknown",
+    deviceClass: isTablet ? "tablet" : isMobile ? "mobile" : ua && !isNative ? "desktop" : "unknown",
     osFamily,
     browserFamily,
   };
+}
+
+// Coarse geo capture is on unless explicitly disabled; collection and reporting must share this rule.
+export function isGeoEnrichmentEnabled(value: string | undefined = process.env.ANALYTICS_GEO_ENRICHMENT_ENABLED) {
+  return value?.trim().toLowerCase() !== "false";
 }

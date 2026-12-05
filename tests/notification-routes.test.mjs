@@ -873,7 +873,8 @@ test("analytics summary route forwards notification sync failure causes and filt
 
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.config.geo_enrichment_enabled, false);
+    // Unset means enabled, matching the events route that collects country data.
+    assert.equal(data.config.geo_enrichment_enabled, true);
     assert.equal(data.notificationSyncFailuresByCause[0].cause, "save_failed");
     assert.equal(data.notificationSyncFailureTrend[0].cause, "save_failed");
     assert.equal(typeof data.generatedAt, "string");

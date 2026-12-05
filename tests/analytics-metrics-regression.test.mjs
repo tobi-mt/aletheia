@@ -25,10 +25,50 @@ test("journey funnel requires milestones to happen in sequence", () => {
 
 test("onboarding analytics cohorts only eligible first-run people with stable variants", () => {
   assert.match(client, /onboarding_required: onboardingRequired/);
-  assert.match(client, /analytics_schema_version: 2/);
+  assert.match(client, /analytics_schema_version: 3/);
+  // First-run state must reflect the welcome gate too, otherwise no visitor ever enters the funnel.
+  assert.match(client, /function isFirstRunVisitorForAnalytics\(\)[\s\S]*?shouldShowWelcomeGate\(\) \|\| shouldShowOnboarding\(\)/);
+  assert.match(client, /onboardingRequired = isFirstRunVisitorForAnalytics\(\);/);
   assert.match(client, /assignExperimentVariant\(window\.localStorage, "activation_onboarding_v1"\)/);
   assert.match(client, /experiment: "activation_onboarding_v1"[\s\S]*?variant: onboardingVariant/);
   assert.doesNotMatch(client, /experiment: "whole_product_refinement_v1",\s*variant: "refined_information_architecture",\s*\}\);/);
+});
+
+test("people are counted once across signed-out and signed-in activity", () => {
+  assert.match(analytics, /COALESCE\(resolved_events\.user_id, identity_map\.user_id, resolved_events\.anon_id, resolved_events\.session_id\) AS person_id/);
+  assert.match(analytics, /const resolvedEvents = buildResolvedEventsSql\(await loadIdentityMap\(\)\)/);
+  assert.doesNotMatch(analytics, /COALESCE\(anon_id, user_id, session_id\)/);
+  assert.doesNotMatch(analytics, /COALESCE\(user_id, anon_id, session_id\)/);
+});
+
+test("rates use matching subsets and never report missing data as 0%", () => {
+  assert.match(analytics, /WHERE opened AND onboarded/);
+  assert.match(analytics, /COUNT\(\*\) FILTER \(WHERE mature_30d AND retained_30d\)/);
+  assert.match(analytics, /NULLIF\(COUNT\(\*\) FILTER \(WHERE mature_30d\), 0\)/);
+  assert.match(analytics, /AS helpful_rate/);
+  assert.doesNotMatch(analytics, /COALESCE\([^)]*helpful[^)]*, 0\)[^,]*AS helpful_rate/);
+  assert.match(analytics, /playstore-google/);
+  // Google's page renderers execute the app shell but are not people.
+  assert.match(analytics, /google-read-aloud\|\^google\$/);
+  assert.match(dashboard, /retention_30d_pct === null \? <span className="text-slate-400">Maturing<\/span>/);
+  assert.match(dashboard, /function formatRateValue[\s\S]*?hasRateSample\(metric\) \? `\$\{metric\.rate\}%` : "—"/);
+});
+
+test("trend charts separate scales, mark partial periods, and experiments report significance", () => {
+  assert.match(dashboard, /label: "Active people",[\s\S]*?axis: "secondary"/);
+  assert.match(dashboard, /partialIndices=\{usagePartialIndices\}/);
+  assert.match(dashboard, /compareProportions\(control, row\)/);
+  assert.match(dashboard, /rangeMomentum\.peopleBase >= MIN_DAILY_PEOPLE_FOR_CHANGE_ALERT/);
+  assert.match(dashboard, /pp vs previous period/);
+});
+
+test("growth trends are responsive and compare only complete, comparable periods", () => {
+  assert.match(analytics, /total_users/);
+  assert.match(dashboard, /new ResizeObserver/);
+  assert.match(dashboard, /latestPeriodGrowth\(activeValues, partialIndices\)/);
+  assert.match(dashboard, /function rollingWeekGrowth/);
+  assert.match(dashboard, /<GrowthBarChart/);
+  assert.match(dashboard, /Needs two complete \{unit\}s/);
 });
 
 test("notification blockers exclude accounts that never opted into push", () => {
@@ -51,9 +91,14 @@ test("dashboard exposes privacy-safe audience and product-health dimensions", ()
   assert.match(analytics, /'anonymous_only_devices_30d'/);
   assert.match(analytics, /NOT EXISTS \([\s\S]*?identified_events\.user_id IS NOT NULL/);
   assert.match(analytics, /'runtime' AS dimension/);
-  assert.match(analytics, /'device', COALESCE\(NULLIF\(metadata->>'device_class'/);
-  assert.match(analytics, /'country', COALESCE\(NULLIF\(metadata->>'geo_country'/);
-  assert.match(analytics, /'acquisition', COALESCE\(NULLIF\(source/);
+  assert.match(analytics, /const DEVICE_CLASS_SQL = `CASE WHEN \$\{NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL\} THEN 'unknown' ELSE COALESCE\(NULLIF\(metadata->>'device_class'/);
+  // Native shells report their OS through the runtime because their user agent has no OS hint.
+  assert.match(analytics, /const OS_FAMILY_SQL = `CASE metadata->>'runtime' WHEN 'ios_app' THEN 'ios' WHEN 'android_app' THEN 'android'/);
+  assert.match(analytics, /const COUNTRY_SQL = `COALESCE\(NULLIF\(metadata->>'geo_country'/);
+  assert.match(analytics, /const ACQUISITION_SQL = `COALESCE\(NULLIF\(source/);
+  assert.match(analytics, /'device', \$\{DEVICE_CLASS_SQL\}/);
+  assert.match(analytics, /'country', \$\{COUNTRY_SQL\}/);
+  assert.match(analytics, /'acquisition', \$\{ACQUISITION_SQL\}/);
   assert.match(analytics, /'returning_rate' AS metric/);
   assert.match(analytics, /'activation_rate'/);
   assert.match(analytics, /'eligible_activation_rate'/);
@@ -145,4 +190,50 @@ test("mode-fit calibration events are accepted and reported without question tex
   assert.match(analytics, /false-switch guardrails/);
   const calibration = analytics.slice(analytics.indexOf("export async function modeFitCalibrationSummary"));
   assert.doesNotMatch(calibration, /metadata->>'question'|metadata->>'answer'/);
+});
+
+test("geography and local-time rhythm are captured from device time zones and reported honestly", () => {
+  const eventsRoute = readFileSync(new URL("../src/app/api/analytics/events/route.ts", import.meta.url), "utf8");
+  const summaryRoute = readFileSync(new URL("../src/app/api/analytics/summary/route.ts", import.meta.url), "utf8");
+  assert.match(client, /time_zone: currentTimeZone\(\)/);
+  assert.match(eventsRoute, /countryFromTimeZone\(timeZone\)/);
+  assert.match(eventsRoute, /geo_source:/);
+  // Collection and reporting must agree on whether geo enrichment is on.
+  assert.match(eventsRoute, /isGeoEnrichmentEnabled\(\)/);
+  assert.match(summaryRoute, /isGeoEnrichmentEnabled\(\)/);
+  assert.match(analytics, /function buildUsageRhythmQuery[\s\S]*?pg_timezone_names/);
+  assert.match(analytics, /function buildSegmentPerformanceQuery/);
+  assert.match(analytics, /segmentPerformance:/);
+  assert.match(analytics, /usageRhythm:/);
+  // Time-zone countries are estimates of the device clock setting, not verified locations.
+  assert.match(analytics, /metadata->>'geo_source' = 'time_zone'/);
+  assert.match(analytics, /COUNT\(\*\) FILTER \(WHERE primary_values\.inferred\)::int AS inferred/);
+  assert.match(dashboard, /not a verified location/);
+  assert.match(dashboard, /segmentFindingName\(segmentRows, largestGap\.dimension/);
+  assert.match(dashboard, /segmentFindingName\(segmentPerformanceRows, finding\.dimension/);
+  assert.doesNotMatch(dashboard, /Country and region are derived from trusted proxy headers when available\./);
+  assert.match(dashboard, /segmentFindings\(/);
+  assert.match(dashboard, /Working well/);
+  assert.match(dashboard, /When people use Aletheia/);
+  assert.doesNotMatch(dashboard, /retention_pct \?\? 0\}%/);
+});
+
+test("dashboard storage is restored after mount so server and client render the same markup", () => {
+  assert.doesNotMatch(dashboard, /useState(?:<[^>]+>)?\(\s*\(\)\s*=>[^;]*?(?:localStorage|sessionStorage)/);
+});
+
+test("habit metrics use complete days, mature cohorts and first-ever visits", () => {
+  // Stickiness never counts today, which is still in progress.
+  assert.match(analytics, /export function buildStickinessQuery[\s\S]*?LEAST\(current_date - 1, \$\{endDateSql\}::date\) AS as_of/);
+  // A retention cell only counts members whose full week has elapsed.
+  assert.match(analytics, /export function buildRetentionGridQuery[\s\S]*?\(offsets\.week_offset \+ 1\) \* interval '7 days' <= cutoff\.at AS eligible/);
+  // New people are measured against the all-time first visit, not the first visit inside the range.
+  assert.match(analytics, /export function buildUsageTrendQuery[\s\S]*?first_seen AS \([\s\S]*?AS new_people/);
+  assert.match(analytics, /stickiness: stickinessRows/);
+  assert.match(analytics, /retentionGrid: retentionGridRows/);
+  assert.match(dashboard, /summarizeRetentionGrid\(payload\?\.retentionGrid/);
+  assert.match(dashboard, /<StackedBarChart/);
+  assert.match(dashboard, /Do people come back\?/);
+  assert.match(dashboard, /How to read this dashboard/);
+  assert.match(dashboard, /It never means zero\./);
 });

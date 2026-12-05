@@ -1549,6 +1549,24 @@ function shouldShowOnboarding() {
   }
 }
 
+// Analytics eligibility for first-run funnels: a visitor who will see the welcome gate or has guest
+// onboarding pending. Returning users shown the post-sign-out welcome are not first-run visitors.
+function isFirstRunVisitorForAnalytics() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  try {
+    if (window.localStorage.getItem(POST_SIGN_OUT_WELCOME_STORAGE_KEY) === "yes") {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  return shouldShowWelcomeGate() || shouldShowOnboarding();
+}
+
 function shouldShowWelcomeGate() {
   if (typeof window === "undefined") {
     return false;
@@ -1660,6 +1678,14 @@ function analyticsId(storage: Storage, key: string) {
   }
 }
 
+function currentTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 function trackClientEvent(eventName: string, metadata: AnalyticsMetadata = {}) {
   if (typeof window === "undefined") {
     return;
@@ -1682,7 +1708,7 @@ function trackClientEvent(eventName: string, metadata: AnalyticsMetadata = {}) {
     path: window.location.pathname,
     referrer: document.referrer || null,
     source: new URLSearchParams(window.location.search).get("utm_source"),
-    metadata: { ...metadata, runtime },
+    metadata: { ...metadata, runtime, time_zone: currentTimeZone() },
   };
 
   fetch("/api/analytics/events", {
@@ -7746,7 +7772,7 @@ export function AletheiaApp({
     let onboardingRequired = true;
     let onboardingVariant: "control" | "focused" | "unassigned" = "unassigned";
     try {
-      onboardingRequired = shouldShowOnboarding();
+      onboardingRequired = isFirstRunVisitorForAnalytics();
       onboardingVariant = assignExperimentVariant(window.localStorage, "activation_onboarding_v1");
     } catch {
       // Analytics must never block the first-run experience when storage is unavailable.
@@ -7754,7 +7780,7 @@ export function AletheiaApp({
     trackClientEvent("app_opened", {
       standalone: window.matchMedia("(display-mode: standalone)").matches,
       onboarding_required: onboardingRequired,
-      analytics_schema_version: 2,
+      analytics_schema_version: 3,
     });
     trackClientEvent("experiment_exposed", {
       experiment: "activation_onboarding_v1",

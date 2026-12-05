@@ -130,6 +130,8 @@ type TimeSeriesRow = {
   events: number;
   unique_people: number;
   new_users: number;
+  total_users: number;
+  new_people: number;
 };
 
 type FeatureTrendRow = {
@@ -167,7 +169,7 @@ type AnalyticsDateRange = {
 };
 
 const AUTOMATION_USER_AGENT_PATTERN =
-  "headlesschrome|lighthouse|bot|spider|crawler|curl|wget|python-requests|uptime|monitor|playwright|puppeteer|selenium";
+  "headlesschrome|lighthouse|bot|spider|crawler|curl|wget|python-requests|uptime|monitor|playwright|puppeteer|selenium|playstore-google|googleother|google-inspectiontool|facebookexternalhit|google-read-aloud|^google$";
 const TEST_SOURCE_PATTERN = "test|qa|e2e|automation|playwright|cypress|loadtest|stress";
 
 const TIME_SERIES_CONFIG: Record<AnalyticsPeriod, { unit: "day" | "week" | "month" | "year"; points: number }> = {
@@ -176,6 +178,182 @@ const TIME_SERIES_CONFIG: Record<AnalyticsPeriod, { unit: "day" | "week" | "mont
   monthly: { unit: "month", points: 12 },
   yearly: { unit: "year", points: 5 },
 };
+
+// Canonical person identity: anonymous device activity is attributed to the account most recently
+// seen on that device, so someone who browses signed-out and later signs in is counted once.
+// The map is loaded once per summary and inlined so every query shares one identity snapshot.
+async function loadIdentityMap() {
+  const rows = await many<{ anon_id: string; user_id: string }>(
+    `SELECT DISTINCT ON (anon_id) anon_id, user_id
+     FROM analytics_events
+     WHERE anon_id IS NOT NULL AND user_id IS NOT NULL
+     ORDER BY anon_id, created_at DESC`
+  );
+  return Object.fromEntries(rows.map((row) => [row.anon_id, row.user_id]));
+}
+
+// Shared audience classifiers over an app-open row exposing metadata, source, and user_agent ('' when null).
+const RUNTIME_SQL = `COALESCE(NULLIF(metadata->>'runtime', ''), CASE WHEN metadata->>'standalone' = 'true' THEN 'pwa' ELSE 'unknown' END)`;
+// Native app shells send a CFNetwork/okhttp-style user agent with no device hint, so earlier events
+// stored os_family 'other' and device_class 'desktop'. Correct those at read time from the runtime.
+const NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL = `metadata->>'runtime' IN ('ios_app', 'android_app') AND user_agent !~* 'iphone|ipod|ipad|android|mobile|tablet'`;
+const DEVICE_CLASS_SQL = `CASE WHEN ${NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL} THEN 'unknown' ELSE COALESCE(NULLIF(metadata->>'device_class', ''), CASE
+           WHEN user_agent ~* 'ipad|tablet|kindle|silk' OR (user_agent ~* 'android' AND user_agent !~* 'mobile') THEN 'tablet'
+           WHEN user_agent ~* 'iphone|ipod|android|mobile' THEN 'mobile'
+           WHEN user_agent <> '' THEN 'desktop'
+           ELSE 'unknown' END) END`;
+const OS_FAMILY_SQL = `CASE metadata->>'runtime' WHEN 'ios_app' THEN 'ios' WHEN 'android_app' THEN 'android' ELSE COALESCE(NULLIF(metadata->>'os_family', ''), CASE
+           WHEN user_agent ~* 'iphone|ipad|ipod' THEN 'ios'
+           WHEN user_agent ~* 'android' THEN 'android'
+           WHEN user_agent ~* 'windows' THEN 'windows'
+           WHEN user_agent ~* 'mac os|macintosh' THEN 'macos'
+           WHEN user_agent ~* 'linux|x11' THEN 'linux'
+           ELSE 'other' END) END`;
+const COUNTRY_SQL = `COALESCE(NULLIF(metadata->>'geo_country', ''), 'unknown')`;
+const COUNTRY_INFERRED_SQL = `(NULLIF(metadata->>'geo_country', '') IS NOT NULL AND metadata->>'geo_source' = 'time_zone')`;
+const ACQUISITION_SQL = `COALESCE(NULLIF(source, ''), 'direct')`;
+const ACTIVATION_EVENTS_SQL = `'question_asked', 'chat_question_sent', 'decision_created', 'journal_entry_created', 'gratitude_entry_created', 'scripture_opened'`;
+
+export function buildSegmentPerformanceQuery(resolvedEvents: string, dateFilter: string, trafficFilter: string) {
+  return `WITH range_events AS MATERIALIZED (
+       SELECT person_id, event_name, created_at, metadata, source, COALESCE(user_agent, '') AS user_agent
+       FROM ${resolvedEvents} AS analytics_events
+       WHERE ${dateFilter} AND ${trafficFilter} AND person_id IS NOT NULL
+     ), people AS (
+       SELECT person_id,
+              COUNT(DISTINCT created_at::date) AS active_days,
+              BOOL_OR(event_name IN (${ACTIVATION_EVENTS_SQL})) AS activated
+       FROM range_events
+       GROUP BY person_id
+     ), opens AS (
+       -- inferred marks a country that only came from the device time zone, never from network geo headers.
+       SELECT person_id, 'country' AS dimension, ${COUNTRY_SQL} AS value, ${COUNTRY_INFERRED_SQL} AS inferred FROM range_events WHERE event_name = 'app_opened'
+       UNION ALL SELECT person_id, 'runtime', ${RUNTIME_SQL}, FALSE FROM range_events WHERE event_name = 'app_opened'
+       UNION ALL SELECT person_id, 'device', ${DEVICE_CLASS_SQL}, FALSE FROM range_events WHERE event_name = 'app_opened'
+       UNION ALL SELECT person_id, 'os', ${OS_FAMILY_SQL}, FALSE FROM range_events WHERE event_name = 'app_opened'
+       UNION ALL SELECT person_id, 'acquisition', ${ACQUISITION_SQL}, FALSE FROM range_events WHERE event_name = 'app_opened'
+     ), primary_values AS (
+       -- One value per person and dimension: the most frequent known value, so people are never double-counted.
+       SELECT DISTINCT ON (person_id, dimension) person_id, dimension, value, inferred
+       FROM (SELECT person_id, dimension, value, COUNT(*) AS opens, BOOL_AND(inferred) AS inferred FROM opens GROUP BY person_id, dimension, value) counted
+       ORDER BY person_id, dimension, (value IN ('unknown', 'other')) ASC, opens DESC, value ASC
+     )
+     SELECT primary_values.dimension,
+            primary_values.value,
+            COUNT(*)::int AS people,
+            COUNT(*) FILTER (WHERE primary_values.inferred)::int AS inferred,
+            COUNT(*) FILTER (WHERE people.activated)::int AS activated,
+            COUNT(*) FILTER (WHERE people.active_days >= 2)::int AS returned
+     FROM primary_values
+     JOIN people ON people.person_id = primary_values.person_id
+     GROUP BY primary_values.dimension, primary_values.value
+     ORDER BY primary_values.dimension ASC, people DESC, primary_values.value ASC`;
+}
+
+// Daily, weekly and monthly active people over the trailing 28 complete days ending at the range end
+// (never today, which is still in progress), plus the 28 days before that for comparison.
+export function buildStickinessQuery(resolvedEvents: string, trafficFilter: string, endDateSql: string) {
+  return `WITH anchors AS (
+       SELECT 'current' AS window_name, LEAST(current_date - 1, ${endDateSql}::date) AS as_of
+       UNION ALL SELECT 'previous', LEAST(current_date - 1, ${endDateSql}::date) - 28
+     ), person_days AS MATERIALIZED (
+       SELECT DISTINCT analytics_events.person_id, analytics_events.created_at::date AS day
+       FROM ${resolvedEvents} AS analytics_events
+       WHERE ${trafficFilter}
+         AND analytics_events.person_id IS NOT NULL
+         AND analytics_events.created_at::date BETWEEN LEAST(current_date - 1, ${endDateSql}::date) - 55 AND LEAST(current_date - 1, ${endDateSql}::date)
+     ), daily AS (
+       SELECT anchors.window_name, days.day, COUNT(person_days.person_id)::int AS people
+       FROM anchors
+       CROSS JOIN LATERAL generate_series(anchors.as_of - 27, anchors.as_of, interval '1 day') AS days(day)
+       LEFT JOIN person_days ON person_days.day = days.day::date
+       GROUP BY anchors.window_name, days.day
+     )
+     SELECT anchors.window_name,
+            anchors.as_of::text AS as_of,
+            (SELECT ROUND(AVG(daily.people)::numeric, 1)::double precision FROM daily WHERE daily.window_name = anchors.window_name) AS avg_daily_people,
+            (SELECT COUNT(DISTINCT person_id)::int FROM person_days WHERE day BETWEEN anchors.as_of - 6 AND anchors.as_of) AS weekly_people,
+            (SELECT COUNT(DISTINCT person_id)::int FROM person_days WHERE day BETWEEN anchors.as_of - 27 AND anchors.as_of) AS monthly_people
+     FROM anchors
+     ORDER BY anchors.window_name ASC`;
+}
+
+// Weekly cohorts by first-ever visit; for each of weeks 1-8 after the first visit, how many came back.
+// eligible counts members whose full week N has elapsed, so immature cells are never shown as churn.
+export function buildRetentionGridQuery(resolvedEvents: string, trafficFilter: string, startDateSql: string, endDateSql: string) {
+  return `WITH scoped AS MATERIALIZED (
+       SELECT analytics_events.person_id, analytics_events.created_at
+       FROM ${resolvedEvents} AS analytics_events
+       WHERE ${trafficFilter} AND analytics_events.person_id IS NOT NULL
+     ), cutoff AS (
+       SELECT LEAST(now(), ${endDateSql}::date + interval '1 day') AS at
+     ), cohort AS (
+       SELECT person_id, MIN(created_at) AS first_at
+       FROM scoped
+       GROUP BY person_id
+       HAVING MIN(created_at)::date >= ${startDateSql}::date AND MIN(created_at)::date <= ${endDateSql}::date
+     ), returns AS (
+       SELECT DISTINCT cohort.person_id,
+              FLOOR(EXTRACT(EPOCH FROM (scoped.created_at - cohort.first_at)) / 604800)::int AS week_offset
+       FROM cohort
+       JOIN scoped ON scoped.person_id = cohort.person_id
+       CROSS JOIN cutoff
+       WHERE scoped.created_at >= cohort.first_at + interval '7 days'
+         AND scoped.created_at < cohort.first_at + interval '63 days'
+         AND scoped.created_at < cutoff.at
+     ), offsets AS (
+       SELECT generate_series(1, 8) AS week_offset
+     ), cells AS (
+       SELECT date_trunc('week', cohort.first_at)::date AS cohort_week,
+              offsets.week_offset,
+              cohort.first_at + (offsets.week_offset + 1) * interval '7 days' <= cutoff.at AS eligible,
+              returns.person_id IS NOT NULL AS retained
+       FROM cohort
+       CROSS JOIN offsets
+       CROSS JOIN cutoff
+       LEFT JOIN returns ON returns.person_id = cohort.person_id AND returns.week_offset = offsets.week_offset
+     )
+     SELECT cohort_week::text AS cohort_week,
+            week_offset,
+            COUNT(*)::int AS people,
+            COUNT(*) FILTER (WHERE eligible)::int AS eligible,
+            COUNT(*) FILTER (WHERE eligible AND retained)::int AS retained
+     FROM cells
+     GROUP BY cohort_week, week_offset
+     ORDER BY cohort_week ASC, week_offset ASC`;
+}
+
+export function buildUsageRhythmQuery(resolvedEvents: string, dateFilter: string, trafficFilter: string) {
+  // Unknown or invalid zone names fall back to UTC instead of failing the query.
+  return `WITH zones AS MATERIALIZED (SELECT DISTINCT name FROM pg_timezone_names),
+     located AS (
+       SELECT analytics_events.person_id,
+              zones.name IS NOT NULL AS local_clock,
+              analytics_events.created_at AT TIME ZONE COALESCE(zones.name, 'UTC') AS clock_time
+       FROM ${resolvedEvents} AS analytics_events
+       LEFT JOIN zones ON zones.name = analytics_events.metadata->>'time_zone'
+       WHERE ${dateFilter} AND ${trafficFilter} AND analytics_events.person_id IS NOT NULL
+     )
+     SELECT CASE WHEN local_clock THEN 'local' ELSE 'utc' END AS clock,
+            EXTRACT(ISODOW FROM clock_time)::int AS day_of_week,
+            EXTRACT(HOUR FROM clock_time)::int AS hour,
+            COUNT(*)::int AS events,
+            COUNT(DISTINCT person_id)::int AS people
+     FROM located
+     GROUP BY 1, 2, 3
+     ORDER BY 1, 2, 3`;
+}
+
+export function buildResolvedEventsSql(identityMap: Record<string, string>) {
+  return `(
+  SELECT resolved_events.*,
+         COALESCE(resolved_events.user_id, identity_map.user_id, resolved_events.anon_id, resolved_events.session_id) AS person_id,
+         COALESCE(resolved_events.user_id, identity_map.user_id) AS account_id
+  FROM analytics_events AS resolved_events
+  LEFT JOIN jsonb_each_text(${sqlTextLiteral(JSON.stringify(identityMap))}::jsonb) AS identity_map(anon_id, user_id)
+    ON identity_map.anon_id = resolved_events.anon_id
+)`;
+}
 
 const CORE_FEATURE_MAP = [
   { feature: "questions_asked", event_name: "question_asked" },
@@ -253,10 +431,11 @@ function buildTimeSeriesBounds(unit: "day" | "week" | "month" | "year", range: A
   };
 }
 
-function buildUsageTrendQuery(
+export function buildUsageTrendQuery(
   period: AnalyticsPeriod,
   range: AnalyticsDateRange,
-  trafficFilter: string
+  trafficFilter: string,
+  resolvedEvents: string
 ) {
   const { unit } = TIME_SERIES_CONFIG[period];
   const { start, end, step } = buildTimeSeriesBounds(unit, range);
@@ -265,14 +444,26 @@ function buildUsageTrendQuery(
     WITH buckets AS (
       SELECT generate_series(${start}::date, ${end}::date, ${step}) AS bucket_start
     ),
+    scoped AS MATERIALIZED (
+      SELECT analytics_events.person_id, analytics_events.created_at
+      FROM ${resolvedEvents} AS analytics_events
+      WHERE ${trafficFilter}
+    ),
+    -- First visit ever (not just in range), so a long-time user is never counted as new.
+    first_seen AS (
+      SELECT person_id, MIN(created_at) AS first_at FROM scoped WHERE person_id IS NOT NULL GROUP BY person_id
+    ),
     activity AS (
-      SELECT date_trunc('${unit}', created_at) AS bucket_start,
+      SELECT date_trunc('${unit}', scoped.created_at) AS bucket_start,
              COUNT(*)::int AS events,
-             COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-      FROM analytics_events
-      WHERE created_at::date >= ${sqlDateLiteral(range.startDate)}::date
-        AND created_at::date <= ${sqlDateLiteral(range.endDate)}::date
-        AND ${trafficFilter}
+             COUNT(DISTINCT scoped.person_id)::int AS unique_people,
+             COUNT(DISTINCT scoped.person_id) FILTER (
+               WHERE date_trunc('${unit}', first_seen.first_at) = date_trunc('${unit}', scoped.created_at)
+             )::int AS new_people
+      FROM scoped
+      LEFT JOIN first_seen ON first_seen.person_id = scoped.person_id
+      WHERE scoped.created_at::date >= ${sqlDateLiteral(range.startDate)}::date
+        AND scoped.created_at::date <= ${sqlDateLiteral(range.endDate)}::date
       GROUP BY 1
     ),
     signups AS (
@@ -287,7 +478,11 @@ function buildUsageTrendQuery(
            TO_CHAR(buckets.bucket_start, 'YYYY-MM-DD') AS bucket_label,
            COALESCE(activity.events, 0)::int AS events,
            COALESCE(activity.unique_people, 0)::int AS unique_people,
-           COALESCE(signups.new_users, 0)::int AS new_users
+           COALESCE(activity.new_people, 0)::int AS new_people,
+           COALESCE(signups.new_users, 0)::int AS new_users,
+           -- Accounts existing at the end of each bucket: pre-range baseline plus in-range signups so far.
+           ((SELECT COUNT(*) FROM users WHERE created_at::date < ${sqlDateLiteral(range.startDate)}::date)
+             + SUM(COALESCE(signups.new_users, 0)) OVER (ORDER BY buckets.bucket_start ASC))::int AS total_users
     FROM buckets
     LEFT JOIN activity ON activity.bucket_start = buckets.bucket_start
     LEFT JOIN signups ON signups.bucket_start = buckets.bucket_start
@@ -297,7 +492,8 @@ function buildUsageTrendQuery(
 function buildFeatureTrendQuery(
   period: AnalyticsPeriod,
   range: AnalyticsDateRange,
-  trafficFilter: string
+  trafficFilter: string,
+  resolvedEvents: string
 ) {
   const { unit } = TIME_SERIES_CONFIG[period];
   const { start, end, step } = buildTimeSeriesBounds(unit, range);
@@ -316,8 +512,8 @@ function buildFeatureTrendQuery(
              feature_map.feature AS feature,
              feature_map.event_name AS event_name,
              COUNT(*)::int AS actions,
-             COUNT(DISTINCT COALESCE(analytics_events.user_id, analytics_events.anon_id, analytics_events.session_id))::int AS unique_people
-      FROM analytics_events
+             COUNT(DISTINCT analytics_events.person_id)::int AS unique_people
+      FROM ${resolvedEvents} AS analytics_events
       JOIN feature_map ON feature_map.event_name = analytics_events.event_name
       WHERE analytics_events.created_at::date >= ${sqlDateLiteral(range.startDate)}::date
         AND analytics_events.created_at::date <= ${sqlDateLiteral(range.endDate)}::date
@@ -447,17 +643,35 @@ export async function analyticsSummary(
     const earliestDate = earliestRows[0]?.earliest_date;
     if (earliestDate) dateRange = { ...requestedDateRange, startDate: earliestDate.slice(0, 10) };
   }
+  const resolvedEvents = buildResolvedEventsSql(await loadIdentityMap());
   const startDateSql = sqlDateLiteral(dateRange.startDate);
   const endDateSql = sqlDateLiteral(dateRange.endDate);
   const selectedDateFilter = `created_at::date >= ${startDateSql}::date AND created_at::date <= ${endDateSql}::date`;
   const trafficFilter = trafficFilterWhere(includeAutomation, "analytics_events");
   const trendFilter = `${trafficFilter} AND ${segmentFilterWhere(options.segments, "analytics_events")}`;
   const usageTrendPromises = (Object.keys(TIME_SERIES_CONFIG) as AnalyticsPeriod[]).map((period) =>
-    many<TimeSeriesRow>(buildUsageTrendQuery(period, dateRange, trendFilter))
+    many<TimeSeriesRow>(buildUsageTrendQuery(period, dateRange, trendFilter, resolvedEvents))
   );
   const featureTrendPromises = (Object.keys(TIME_SERIES_CONFIG) as AnalyticsPeriod[]).map((period) =>
-    many<FeatureTrendRow>(buildFeatureTrendQuery(period, dateRange, trendFilter))
+    many<FeatureTrendRow>(buildFeatureTrendQuery(period, dateRange, trendFilter, resolvedEvents))
   );
+
+  const insightRowsPromise = Promise.all([
+    many<{ dimension: string; value: string; people: number; inferred: number; activated: number; returned: number }>(
+      buildSegmentPerformanceQuery(resolvedEvents, selectedDateFilter, trafficFilter)
+    ),
+    many<{ clock: "local" | "utc"; day_of_week: number; hour: number; events: number; people: number }>(
+      buildUsageRhythmQuery(resolvedEvents, selectedDateFilter, trafficFilter)
+    ),
+    many<{ window_name: "current" | "previous"; as_of: string; avg_daily_people: number | null; weekly_people: number; monthly_people: number }>(
+      buildStickinessQuery(resolvedEvents, trafficFilter, endDateSql)
+    ),
+    many<{ cohort_week: string; week_offset: number; people: number; eligible: number; retained: number }>(
+      buildRetentionGridQuery(resolvedEvents, trafficFilter, startDateSql, endDateSql)
+    ),
+  ]);
+  // Awaited after the main batch; this keeps an early failure there from leaving a dangling rejection.
+  insightRowsPromise.catch(() => undefined);
 
   const [
     overviewRows,
@@ -509,6 +723,7 @@ export async function analyticsSummary(
        SELECT 'anonymous_devices_30d', COUNT(DISTINCT anon_id)::int FROM analytics_events
           WHERE anon_id IS NOT NULL AND ${selectedDateFilter} AND ${trafficFilter}
        UNION ALL
+       -- Devices never linked to an account at any time; stitched devices count as their account instead.
        SELECT 'anonymous_only_devices_30d', COUNT(DISTINCT anonymous_events.anon_id)::int
          FROM analytics_events AS anonymous_events
         WHERE anonymous_events.anon_id IS NOT NULL
@@ -521,24 +736,21 @@ export async function analyticsSummary(
               FROM analytics_events AS identified_events
              WHERE identified_events.anon_id = anonymous_events.anon_id
                AND identified_events.user_id IS NOT NULL
-               AND identified_events.created_at::date >= ${startDateSql}::date
-               AND identified_events.created_at::date <= ${endDateSql}::date
-               AND ${trafficFilterWhere(includeAutomation, "identified_events")}
           )
        UNION ALL
        SELECT 'identified_active_users_30d', COUNT(DISTINCT user_id)::int FROM analytics_events
           WHERE user_id IS NOT NULL AND ${selectedDateFilter} AND ${trafficFilter}
        UNION ALL
-               SELECT 'events_24h', COUNT(*)::int FROM analytics_events
-                 WHERE created_at >= now() - interval '24 hours' AND ${trafficFilter}
+       SELECT 'events_24h', COUNT(*)::int FROM analytics_events
+          WHERE created_at >= now() - interval '24 hours' AND ${trafficFilter}
        UNION ALL
-               SELECT 'events_30d', COUNT(*)::int FROM analytics_events WHERE ${selectedDateFilter} AND ${trafficFilter}`
+       SELECT 'events_30d', COUNT(*)::int FROM analytics_events WHERE ${selectedDateFilter} AND ${trafficFilter}`
     ),
     many<{ event_name: string; count: number; unique_people: number }>(
       `SELECT event_name,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE ${selectedDateFilter}
          AND ${trafficFilter}
        GROUP BY event_name
@@ -546,7 +758,7 @@ export async function analyticsSummary(
     ),
     many<{ mode: string; count: number }>(
       `SELECT metadata->>'mode' AS mode, COUNT(*)::int AS count
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE metadata->>'mode' IS NOT NULL
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -565,9 +777,9 @@ export async function analyticsSummary(
        ),
        event_counts AS (
          SELECT created_at::date AS day,
-                COUNT(DISTINCT COALESCE(user_id, anon_id))::int AS active_people,
+                COUNT(DISTINCT person_id)::int AS active_people,
                 COUNT(*)::int AS events
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
          GROUP BY created_at::date
@@ -584,8 +796,8 @@ export async function analyticsSummary(
     many<{ feature: string; event_name: string; actions: number; unique_people: number }>(
       `WITH recent_events AS (
          SELECT event_name,
-                COALESCE(user_id, anon_id, session_id) AS person_id
-         FROM analytics_events
+                person_id
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
        ),
@@ -616,13 +828,13 @@ export async function analyticsSummary(
     ),
     many<{ stage: string; stage_order: number; unique_people: number }>(
       `WITH scoped_events AS MATERIALIZED (
-         SELECT COALESCE(anon_id, user_id, session_id) AS person_id,
+         SELECT person_id,
                 created_at,
                 event_name,
                 metadata
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE created_at < (${endDateSql}::date + interval '1 day')
-           AND COALESCE(anon_id, user_id, session_id) IS NOT NULL
+           AND person_id IS NOT NULL
            AND ${trafficFilter}
        ),
        first_opens AS (
@@ -667,7 +879,7 @@ export async function analyticsSummary(
     many<{ value: string; count: number }>(
       `SELECT metadata->>'value' AS value,
               COUNT(*)::int AS count
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'answer_feedback'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -678,8 +890,8 @@ export async function analyticsSummary(
     many<{ view: string; count: number; unique_people: number }>(
       `SELECT metadata->>'to_view' AS view,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'app_view_changed'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -690,8 +902,8 @@ export async function analyticsSummary(
     many<{ source: string; count: number; unique_people: number }>(
       `SELECT source,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE source IS NOT NULL
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -701,8 +913,8 @@ export async function analyticsSummary(
     many<{ path: string; count: number; unique_people: number }>(
       `SELECT path,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE path IS NOT NULL
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -713,8 +925,8 @@ export async function analyticsSummary(
     many<{ hour_of_day_utc: number; events: number; unique_people: number }>(
       `SELECT EXTRACT(HOUR FROM created_at)::int AS hour_of_day_utc,
               COUNT(*)::int AS events,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE ${selectedDateFilter}
          AND ${trafficFilter}
        GROUP BY EXTRACT(HOUR FROM created_at)
@@ -729,18 +941,22 @@ export async function analyticsSummary(
          WHERE ${selectedDateFilter}
            AND created_at + interval '14 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day'))
        ),
+       account_events AS MATERIALIZED (
+         SELECT analytics_events.person_id, analytics_events.created_at
+         FROM ${resolvedEvents} AS analytics_events
+         WHERE analytics_events.account_id IS NOT NULL
+           AND ${trafficFilter}
+       ),
        retention AS (
          SELECT signup_cohorts.cohort_week,
                 signup_cohorts.user_id,
-                EXISTS (
-                  SELECT 1
-                  FROM analytics_events
-                  WHERE analytics_events.user_id = signup_cohorts.user_id
-                    AND analytics_events.created_at >= signup_cohorts.signup_at + interval '7 days'
-                    AND analytics_events.created_at < signup_cohorts.signup_at + interval '14 days'
-                    AND ${trafficFilter}
-                ) AS retained_7d
+                COALESCE(BOOL_OR(
+                  account_events.created_at >= signup_cohorts.signup_at + interval '7 days'
+                  AND account_events.created_at < signup_cohorts.signup_at + interval '14 days'
+                ), false) AS retained_7d
          FROM signup_cohorts
+         LEFT JOIN account_events ON account_events.person_id = signup_cohorts.user_id
+         GROUP BY signup_cohorts.cohort_week, signup_cohorts.user_id
        )
        SELECT retention.cohort_week::text AS cohort_week,
               COUNT(*)::int AS signups,
@@ -757,8 +973,8 @@ export async function analyticsSummary(
               COALESCE(metadata->>'category', 'unknown') AS category,
               COALESCE(metadata->>'reason', 'unknown') AS reason,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'auth_failure'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -767,11 +983,11 @@ export async function analyticsSummary(
                 metadata->>'category', metadata->>'reason'
        ORDER BY count DESC, unique_people DESC, method ASC, flow ASC, platform ASC, category ASC, reason ASC`
     ),
-    many<{ topic: string; count: number; unique_people: number; helpful_rate: number }>(
+    many<{ topic: string; count: number; unique_people: number; feedback_count: number; helpful_rate: number | null }>(
       `WITH questions AS (
          SELECT COALESCE(metadata->>'topic', 'unknown') AS topic,
-                COALESCE(user_id, anon_id, session_id) AS person_id
-       FROM analytics_events
+                person_id
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name IN ('question_asked', 'chat_question_sent')
            AND ${selectedDateFilter}
            AND ${trafficFilter}
@@ -780,7 +996,7 @@ export async function analyticsSummary(
          SELECT COALESCE(metadata->>'topic', 'unknown') AS topic,
                 COUNT(*) FILTER (WHERE metadata->>'value' IN ('helpful', 'mildly_helpful'))::int AS positive,
                 COUNT(*)::int AS total
-        FROM analytics_events
+        FROM ${resolvedEvents} AS analytics_events
         WHERE event_name = 'answer_feedback'
            AND ${selectedDateFilter}
            AND ${trafficFilter}
@@ -789,7 +1005,8 @@ export async function analyticsSummary(
        SELECT questions.topic,
               COUNT(*)::int AS count,
               COUNT(DISTINCT questions.person_id)::int AS unique_people,
-              COALESCE(ROUND((100.0 * feedback.positive / NULLIF(feedback.total, 0))::numeric, 1), 0)::double precision AS helpful_rate
+              COALESCE(feedback.total, 0)::int AS feedback_count,
+              ROUND((100.0 * feedback.positive / NULLIF(feedback.total, 0))::numeric, 1)::double precision AS helpful_rate
        FROM questions
        LEFT JOIN feedback ON feedback.topic = questions.topic
        GROUP BY questions.topic, feedback.positive, feedback.total
@@ -799,7 +1016,7 @@ export async function analyticsSummary(
       `SELECT COALESCE(metadata->>'emotional_tone', 'unknown') AS emotional_tone,
               COUNT(*)::int AS count,
               COUNT(*) FILTER (WHERE metadata->>'decision_like' = 'true')::int AS decision_like_count
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name IN ('question_asked', 'chat_question_sent')
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -810,7 +1027,7 @@ export async function analyticsSummary(
       `SELECT COALESCE(metadata->>'mode', 'unknown') AS mode,
               COALESCE(metadata->>'value', 'unknown') AS value,
               COUNT(*)::int AS count
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'answer_feedback'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -819,7 +1036,7 @@ export async function analyticsSummary(
     ),
     many<{ metric: string; numerator: number; denominator: number; rate: number }>(
       `WITH people AS (
-         SELECT COALESCE(user_id, anon_id, session_id) AS person_id,
+         SELECT person_id,
                 BOOL_OR(event_name = 'app_opened') AS opened,
                 BOOL_OR(event_name = 'onboarding_completed') AS onboarded,
                 BOOL_OR(event_name IN ('question_asked', 'chat_question_sent')) AS asked,
@@ -827,20 +1044,20 @@ export async function analyticsSummary(
                 BOOL_OR(event_name IN ('decision_created', 'decision_created_local')) AS decided,
                 BOOL_OR(event_name = 'notification_enabled') AS notified,
                 BOOL_OR(event_name IN ('app_shared', 'share_started')) AS shared
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
-           AND COALESCE(user_id, anon_id, session_id) IS NOT NULL
-         GROUP BY COALESCE(user_id, anon_id, session_id)
+           AND person_id IS NOT NULL
+         GROUP BY person_id
        ),
        metrics(metric, numerator, denominator) AS (
          VALUES
-           ('onboarding_completion', (SELECT COUNT(*)::int FROM people WHERE onboarded), (SELECT COUNT(*)::int FROM people WHERE opened)),
-           ('first_question_conversion', (SELECT COUNT(*)::int FROM people WHERE asked), (SELECT COUNT(*)::int FROM people WHERE opened)),
-           ('reflection_save_rate', (SELECT COUNT(*)::int FROM people WHERE reflected), (SELECT COUNT(*)::int FROM people WHERE opened)),
-           ('decision_start_rate', (SELECT COUNT(*)::int FROM people WHERE decided), (SELECT COUNT(*)::int FROM people WHERE opened)),
-           ('notification_opt_in_rate', (SELECT COUNT(*)::int FROM people WHERE notified), (SELECT COUNT(*)::int FROM people WHERE opened)),
-           ('share_invite_rate', (SELECT COUNT(*)::int FROM people WHERE shared), (SELECT COUNT(*)::int FROM people WHERE opened))
+           ('onboarding_completion', (SELECT COUNT(*)::int FROM people WHERE opened AND onboarded), (SELECT COUNT(*)::int FROM people WHERE opened)),
+           ('first_question_conversion', (SELECT COUNT(*)::int FROM people WHERE opened AND asked), (SELECT COUNT(*)::int FROM people WHERE opened)),
+           ('reflection_save_rate', (SELECT COUNT(*)::int FROM people WHERE opened AND reflected), (SELECT COUNT(*)::int FROM people WHERE opened)),
+           ('decision_start_rate', (SELECT COUNT(*)::int FROM people WHERE opened AND decided), (SELECT COUNT(*)::int FROM people WHERE opened)),
+           ('notification_opt_in_rate', (SELECT COUNT(*)::int FROM people WHERE opened AND notified), (SELECT COUNT(*)::int FROM people WHERE opened)),
+           ('share_invite_rate', (SELECT COUNT(*)::int FROM people WHERE opened AND shared), (SELECT COUNT(*)::int FROM people WHERE opened))
        )
        SELECT metric,
               numerator,
@@ -851,8 +1068,8 @@ export async function analyticsSummary(
     many<{ language: string; count: number; unique_people: number }>(
       `SELECT COALESCE(metadata->>'language', 'unknown') AS language,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name IN ('language_changed', 'question_asked', 'chat_question_sent')
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -862,8 +1079,8 @@ export async function analyticsSummary(
     many<{ theme: string; count: number; unique_people: number }>(
       `SELECT COALESCE(metadata->>'theme', 'unknown') AS theme,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'theme_changed'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -881,8 +1098,8 @@ export async function analyticsSummary(
                 ELSE event_name
               END AS area,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE ${selectedDateFilter}
          AND ${trafficFilter}
          AND event_name IN ('auth_failure', 'notification_enable_failed', 'notification_self_heal_failed', 'error_seen', 'notification_daily_checked', 'disclosure_section_toggled', 'app_view_changed', 'pwa_install_prompt_available', 'app_update_refresh_landed')
@@ -898,7 +1115,7 @@ export async function analyticsSummary(
            created_at::date AS day,
            COUNT(*) FILTER (WHERE event_name = 'notification_self_healed')::int AS healed,
            COUNT(*) FILTER (WHERE event_name = 'notification_self_heal_failed')::int AS failed
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
            AND event_name IN ('notification_self_healed', 'notification_self_heal_failed')
@@ -923,8 +1140,8 @@ export async function analyticsSummary(
     many<NotificationSyncFailureCauseRow>(
       `SELECT COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown') AS cause,
               COUNT(*)::int AS count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name IN ('notification_enable_failed', 'notification_self_heal_failed')
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -939,7 +1156,7 @@ export async function analyticsSummary(
          SELECT created_at::date AS day,
                 COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown') AS cause,
                 COUNT(*)::int AS count
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE event_name IN ('notification_enable_failed', 'notification_self_heal_failed')
            AND ${selectedDateFilter}
            AND ${trafficFilter}
@@ -980,23 +1197,23 @@ export async function analyticsSummary(
     }>(
         `WITH events AS (
           SELECT event_name,
-            COALESCE(user_id, anon_id, session_id) AS person_id
-          FROM analytics_events
+            person_id
+          FROM ${resolvedEvents} AS analytics_events
           WHERE ${selectedDateFilter}
             AND ${trafficFilter}
             AND event_name IN ('auth_prompt_shown', 'auth_prompt_dismissed', 'auth_prompt_cta_clicked', 'gate_hit_notifications')
         ),
         people AS (
-         SELECT COALESCE(user_id, anon_id, session_id) AS person_id,
+         SELECT person_id,
                 BOOL_OR(event_name = 'auth_prompt_shown') AS shown,
                 BOOL_OR(event_name = 'auth_prompt_dismissed') AS dismissed,
                 BOOL_OR(event_name = 'auth_prompt_cta_clicked') AS clicked
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
            AND event_name IN ('auth_prompt_shown', 'auth_prompt_dismissed', 'auth_prompt_cta_clicked')
-           AND COALESCE(user_id, anon_id, session_id) IS NOT NULL
-         GROUP BY COALESCE(user_id, anon_id, session_id)
+           AND person_id IS NOT NULL
+         GROUP BY person_id
        )
        SELECT
          (SELECT COUNT(*)::int FROM events WHERE event_name = 'auth_prompt_shown') AS shown_count,
@@ -1012,8 +1229,8 @@ export async function analyticsSummary(
     many<{ prompt_reason: string; shown_count: number; unique_people: number }>(
       `SELECT COALESCE(metadata->>'prompt_reason', 'unknown') AS prompt_reason,
               COUNT(*)::int AS shown_count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'auth_prompt_shown'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -1023,8 +1240,8 @@ export async function analyticsSummary(
     many<{ close_reason: string; dismissed_count: number; unique_people: number }>(
       `SELECT COALESCE(metadata->>'close_reason', 'unknown') AS close_reason,
               COUNT(*)::int AS dismissed_count,
-              COUNT(DISTINCT COALESCE(user_id, anon_id, session_id))::int AS unique_people
-       FROM analytics_events
+              COUNT(DISTINCT person_id)::int AS unique_people
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'auth_prompt_dismissed'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -1040,7 +1257,7 @@ export async function analyticsSummary(
            created_at::date AS day,
            COUNT(*) FILTER (WHERE event_name = 'auth_prompt_shown')::int AS shown_count,
            COUNT(*) FILTER (WHERE event_name = 'auth_prompt_cta_clicked')::int AS cta_count
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
            AND event_name IN ('auth_prompt_shown', 'auth_prompt_cta_clicked')
@@ -1070,18 +1287,22 @@ export async function analyticsSummary(
          WHERE ${selectedDateFilter}
            AND created_at + interval '37 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day'))
        ),
+       account_events AS MATERIALIZED (
+         SELECT analytics_events.person_id, analytics_events.created_at
+         FROM ${resolvedEvents} AS analytics_events
+         WHERE analytics_events.account_id IS NOT NULL
+           AND ${trafficFilter}
+       ),
        retention AS (
          SELECT signup_cohorts.cohort,
                 signup_cohorts.user_id,
-                EXISTS (
-                  SELECT 1
-                  FROM analytics_events
-                  WHERE analytics_events.user_id = signup_cohorts.user_id
-                    AND analytics_events.created_at >= signup_cohorts.signup_at + interval '30 days'
-                    AND analytics_events.created_at < signup_cohorts.signup_at + interval '37 days'
-                    AND ${trafficFilter}
-                ) AS retained
+                COALESCE(BOOL_OR(
+                  account_events.created_at >= signup_cohorts.signup_at + interval '30 days'
+                  AND account_events.created_at < signup_cohorts.signup_at + interval '37 days'
+                ), false) AS retained
          FROM signup_cohorts
+         LEFT JOIN account_events ON account_events.person_id = signup_cohorts.user_id
+         GROUP BY signup_cohorts.cohort, signup_cohorts.user_id
        )
        SELECT retention.cohort::text AS cohort,
               COUNT(*)::int AS signups,
@@ -1093,32 +1314,22 @@ export async function analyticsSummary(
     ),
     many<{ dimension: string; value: string; events: number; unique_people: number }>(
       `WITH app_opens AS (
-         SELECT COALESCE(anon_id, user_id, session_id) AS person_id,
+         SELECT person_id,
                 metadata,
                 source,
                 COALESCE(user_agent, '') AS user_agent
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE event_name = 'app_opened'
            AND ${selectedDateFilter}
            AND ${trafficFilter}
        ), dimensions AS (
          SELECT 'runtime' AS dimension,
-                COALESCE(NULLIF(metadata->>'runtime', ''), CASE WHEN metadata->>'standalone' = 'true' THEN 'pwa' ELSE 'unknown' END) AS value,
+                ${RUNTIME_SQL} AS value,
                 person_id FROM app_opens
          UNION ALL
-         SELECT 'device', COALESCE(NULLIF(metadata->>'device_class', ''), CASE
-           WHEN user_agent ~* 'ipad|tablet|kindle|silk' OR (user_agent ~* 'android' AND user_agent !~* 'mobile') THEN 'tablet'
-           WHEN user_agent ~* 'iphone|ipod|android|mobile' THEN 'mobile'
-           WHEN user_agent <> '' THEN 'desktop'
-           ELSE 'unknown' END), person_id FROM app_opens
+         SELECT 'device', ${DEVICE_CLASS_SQL}, person_id FROM app_opens
          UNION ALL
-         SELECT 'os', COALESCE(NULLIF(metadata->>'os_family', ''), CASE
-           WHEN user_agent ~* 'iphone|ipad|ipod' THEN 'ios'
-           WHEN user_agent ~* 'android' THEN 'android'
-           WHEN user_agent ~* 'windows' THEN 'windows'
-           WHEN user_agent ~* 'mac os|macintosh' THEN 'macos'
-           WHEN user_agent ~* 'linux|x11' THEN 'linux'
-           ELSE 'other' END), person_id FROM app_opens
+         SELECT 'os', ${OS_FAMILY_SQL}, person_id FROM app_opens
          UNION ALL
          SELECT 'browser', COALESCE(NULLIF(metadata->>'browser_family', ''), CASE
            WHEN user_agent ~* 'edg/' THEN 'edge'
@@ -1127,9 +1338,9 @@ export async function analyticsSummary(
            WHEN user_agent ~* 'safari' THEN 'safari'
            ELSE 'other' END), person_id FROM app_opens
          UNION ALL
-         SELECT 'country', COALESCE(NULLIF(metadata->>'geo_country', ''), 'unknown'), person_id FROM app_opens
+         SELECT 'country', ${COUNTRY_SQL}, person_id FROM app_opens
          UNION ALL
-         SELECT 'acquisition', COALESCE(NULLIF(source, ''), 'direct'), person_id FROM app_opens
+         SELECT 'acquisition', ${ACQUISITION_SQL}, person_id FROM app_opens
        )
        SELECT dimension,
               value,
@@ -1141,12 +1352,9 @@ export async function analyticsSummary(
     ),
     many<{ metric: string; numerator: number; denominator: number; rate: number }>(
       `WITH person_days AS (
-         SELECT COALESCE(anon_id, user_id, session_id) AS person_id,
+         SELECT person_id,
                 COUNT(DISTINCT created_at::date)::int AS active_days,
-                BOOL_OR(event_name IN (
-                  'question_asked', 'chat_question_sent', 'decision_created',
-                  'journal_entry_created', 'gratitude_entry_created', 'scripture_opened'
-                )) AS activated,
+                BOOL_OR(event_name IN (${ACTIVATION_EVENTS_SQL})) AS activated,
                 BOOL_OR(event_name = 'app_opened' AND metadata->>'onboarding_required' = 'true') AS activation_eligible,
                 BOOL_OR(event_name IN ('question_asked', 'chat_question_sent')) AS received_answer,
                 BOOL_OR(event_name IN ('answer_feedback', 'meaningful_outcome_recorded')) AS outcome_response,
@@ -1155,11 +1363,11 @@ export async function analyticsSummary(
                   OR (event_name = 'answer_feedback' AND metadata->>'value' IN ('helpful', 'mildly_helpful'))
                 ) AS impactful,
                 BOOL_OR(event_name IN ('app_shared', 'share_started')) AS shared
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE ${selectedDateFilter}
            AND ${trafficFilter}
-           AND COALESCE(anon_id, user_id, session_id) IS NOT NULL
-         GROUP BY COALESCE(anon_id, user_id, session_id)
+           AND person_id IS NOT NULL
+         GROUP BY person_id
        ), activity AS (
          SELECT
            COUNT(*)::int AS active_people,
@@ -1202,16 +1410,16 @@ export async function analyticsSummary(
       `WITH ranked AS (
          SELECT CASE WHEN event_name = 'answer_feedback' THEN 'helpfulness' ELSE 'meaningful_outcome' END AS dimension,
                 COALESCE(NULLIF(CASE WHEN event_name = 'answer_feedback' THEN metadata->>'value' ELSE metadata->>'outcome' END, ''), 'unknown') AS value,
-                COALESCE(anon_id, user_id, session_id) AS person_id,
+                person_id,
                 ROW_NUMBER() OVER (
-                  PARTITION BY COALESCE(anon_id, user_id, session_id), event_name
+                  PARTITION BY person_id, event_name
                   ORDER BY created_at DESC
                 ) AS recency
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE event_name IN ('answer_feedback', 'meaningful_outcome_recorded')
            AND ${selectedDateFilter}
            AND ${trafficFilter}
-           AND COALESCE(anon_id, user_id, session_id) IS NOT NULL
+           AND person_id IS NOT NULL
        )
        SELECT dimension,
               value,
@@ -1226,9 +1434,9 @@ export async function analyticsSummary(
       `WITH exposures AS (
          SELECT metadata->>'experiment' AS experiment,
                 metadata->>'variant' AS variant,
-                COALESCE(anon_id, user_id, session_id) AS person_id,
+                person_id,
                 MIN(created_at) AS exposed_at
-         FROM analytics_events
+         FROM ${resolvedEvents} AS analytics_events
          WHERE event_name = 'experiment_exposed'
            AND ${selectedDateFilter}
            AND ${trafficFilter}
@@ -1236,15 +1444,15 @@ export async function analyticsSummary(
            AND metadata->>'variant' IS NOT NULL
            AND metadata->>'variant' <> 'unassigned'
            AND COALESCE(metadata->>'eligible', 'true') = 'true'
-         GROUP BY metadata->>'experiment', metadata->>'variant', COALESCE(anon_id, user_id, session_id)
+         GROUP BY metadata->>'experiment', metadata->>'variant', person_id
        ), assignments AS (
          SELECT exposures.experiment,
                 exposures.variant,
                 exposures.person_id,
                 EXISTS (
                   SELECT 1
-                  FROM analytics_events conversions
-                  WHERE COALESCE(conversions.anon_id, conversions.user_id, conversions.session_id) = exposures.person_id
+                  FROM ${resolvedEvents} AS conversions
+                  WHERE conversions.person_id = exposures.person_id
                     AND conversions.created_at >= exposures.exposed_at
                     AND conversions.event_name IN ('experiment_converted', 'onboarding_completed')
                     AND conversions.metadata->>'experiment' = exposures.experiment
@@ -1266,7 +1474,7 @@ export async function analyticsSummary(
       `SELECT created_at::date::text AS date,
               COALESCE(NULLIF(metadata->>'version', ''), NULLIF(metadata->>'build_version', ''), 'release') AS version,
               COUNT(*)::int AS events
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE event_name = 'app_update_refresh_landed'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
@@ -1275,40 +1483,52 @@ export async function analyticsSummary(
     ),
     many<{ event_name: string; count: number; last_seen_at: string | null }>(
       `SELECT event_name, COUNT(*)::int AS count, MAX(created_at)::text AS last_seen_at
-       FROM analytics_events
+       FROM ${resolvedEvents} AS analytics_events
        WHERE ${trafficFilter}
        GROUP BY event_name
        ORDER BY event_name ASC`
     ),
-    many<{ acquisition: string; signups: number; retained_7d: number; retained_30d: number; retention_7d_pct: number; retention_30d_pct: number }>(
+    many<{ acquisition: string; signups: number; eligible_7d: number; eligible_30d: number; retained_7d: number; retained_30d: number; retention_7d_pct: number | null; retention_30d_pct: number | null }>(
       `WITH signups AS (
          SELECT users.id AS user_id,
-                users.created_at AS signup_at,
-                COALESCE(NULLIF(first_open.source, ''), NULLIF(first_open.metadata->>'acquisition', ''), 'direct') AS acquisition
+                users.created_at AS signup_at
          FROM users
-         LEFT JOIN LATERAL (
-           SELECT source, metadata
-           FROM analytics_events
-           WHERE analytics_events.user_id = users.id
-             AND event_name = 'app_opened'
-             AND ${trafficFilter}
-           ORDER BY analytics_events.created_at ASC
-           LIMIT 1
-         ) first_open ON TRUE
          WHERE users.created_at::date >= ${startDateSql}::date
            AND users.created_at::date <= ${endDateSql}::date
+       ), account_events AS MATERIALIZED (
+         SELECT analytics_events.person_id, analytics_events.created_at, analytics_events.event_name,
+                analytics_events.source, analytics_events.metadata
+         FROM ${resolvedEvents} AS analytics_events
+         WHERE analytics_events.account_id IS NOT NULL
+           AND ${trafficFilter}
+       ), first_opens AS (
+         -- Identity stitching lets signed-out first opens (and their campaign source) attribute the account.
+         SELECT DISTINCT ON (person_id) person_id,
+                COALESCE(NULLIF(source, ''), NULLIF(metadata->>'acquisition', ''), 'direct') AS acquisition
+         FROM account_events
+         WHERE event_name = 'app_opened'
+         ORDER BY person_id, created_at ASC
        ), retention AS (
-         SELECT signups.*,
-                EXISTS (SELECT 1 FROM analytics_events WHERE analytics_events.user_id = signups.user_id AND analytics_events.created_at >= signups.signup_at + interval '7 days' AND analytics_events.created_at < signups.signup_at + interval '14 days' AND ${trafficFilter}) AS retained_7d,
-                EXISTS (SELECT 1 FROM analytics_events WHERE analytics_events.user_id = signups.user_id AND analytics_events.created_at >= signups.signup_at + interval '30 days' AND analytics_events.created_at < signups.signup_at + interval '37 days' AND ${trafficFilter}) AS retained_30d
+         SELECT signups.user_id,
+                COALESCE(first_opens.acquisition, 'direct') AS acquisition,
+                -- Only cohorts whose full return window has elapsed can count toward the rate.
+                signups.signup_at + interval '14 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day')) AS mature_7d,
+                signups.signup_at + interval '37 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day')) AS mature_30d,
+                COALESCE(BOOL_OR(account_events.created_at >= signups.signup_at + interval '7 days' AND account_events.created_at < signups.signup_at + interval '14 days'), false) AS retained_7d,
+                COALESCE(BOOL_OR(account_events.created_at >= signups.signup_at + interval '30 days' AND account_events.created_at < signups.signup_at + interval '37 days'), false) AS retained_30d
          FROM signups
+         LEFT JOIN first_opens ON first_opens.person_id = signups.user_id
+         LEFT JOIN account_events ON account_events.person_id = signups.user_id
+         GROUP BY signups.user_id, signups.signup_at, first_opens.acquisition
        )
        SELECT acquisition,
               COUNT(*)::int AS signups,
-              COUNT(*) FILTER (WHERE retained_7d)::int AS retained_7d,
-              COUNT(*) FILTER (WHERE retained_30d)::int AS retained_30d,
-              COALESCE(ROUND((100.0 * COUNT(*) FILTER (WHERE retained_7d) / NULLIF(COUNT(*), 0))::numeric, 1), 0)::double precision AS retention_7d_pct,
-              COALESCE(ROUND((100.0 * COUNT(*) FILTER (WHERE retained_30d) / NULLIF(COUNT(*), 0))::numeric, 1), 0)::double precision AS retention_30d_pct
+              COUNT(*) FILTER (WHERE mature_7d)::int AS eligible_7d,
+              COUNT(*) FILTER (WHERE mature_30d)::int AS eligible_30d,
+              COUNT(*) FILTER (WHERE mature_7d AND retained_7d)::int AS retained_7d,
+              COUNT(*) FILTER (WHERE mature_30d AND retained_30d)::int AS retained_30d,
+              ROUND((100.0 * COUNT(*) FILTER (WHERE mature_7d AND retained_7d) / NULLIF(COUNT(*) FILTER (WHERE mature_7d), 0))::numeric, 1)::double precision AS retention_7d_pct,
+              ROUND((100.0 * COUNT(*) FILTER (WHERE mature_30d AND retained_30d) / NULLIF(COUNT(*) FILTER (WHERE mature_30d), 0))::numeric, 1)::double precision AS retention_30d_pct
        FROM retention
        GROUP BY acquisition
        ORDER BY signups DESC, acquisition ASC`
@@ -1376,6 +1596,7 @@ export async function analyticsSummary(
 
   const funnelSorted = [...funnelRows].sort((a, b) => a.stage_order - b.stage_order);
   const firstStage = funnelSorted[0]?.unique_people ?? 0;
+  const [segmentPerformanceRows, usageRhythmRows, stickinessRows, retentionGridRows] = await insightRowsPromise;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -1411,6 +1632,10 @@ export async function analyticsSummary(
     topScreens30d: viewRows,
     acquisitionSources30d: sourceRows,
     audienceBreakdowns: audienceBreakdownRows,
+    segmentPerformance: segmentPerformanceRows,
+    usageRhythm: usageRhythmRows,
+    stickiness: stickinessRows,
+    retentionGrid: retentionGridRows,
     growthMetrics: growthMetricRows,
     impactBreakdowns: impactBreakdownRows,
     experiments: experimentRows,
