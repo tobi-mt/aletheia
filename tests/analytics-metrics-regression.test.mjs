@@ -259,3 +259,16 @@ test("reminder opt-in is measured: explicit enables, blockers and readable failu
   assert.match(analytics, /notificationOptIn: notificationOptInRows/);
   assert.match(dashboard, /summarizeNotificationOptIn\(payload\?\.notificationOptIn\)/);
 });
+
+test("analytics reads are throttled so a dashboard load cannot exhaust the shared DB pool", () => {
+  const db = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
+  // Every reporting read goes through the process-wide limiter, which always leaves pool connections for the app.
+  assert.match(analytics, /import \{ dbPoolMax, many as dbMany, run \} from "@\/lib\/db"/);
+  assert.match(analytics, /createConcurrencyLimiter\(\s+Math\.min\(dbPoolMax - 1,/);
+  assert.match(analytics, /return analyticsQueryLimit\(\(\) => dbMany<T>\(sql, \.\.\.params\)\)/);
+  assert.match(analytics, /export const analyticsSummary = coalesceInFlight\(/);
+  assert.match(db, /max: dbPoolMax,/);
+  assert.match(db, /"timeout exceeded when trying to connect"/);
+  assert.match(dashboard, /if \(refreshInFlight\) \{\s+return;\s+\}/);
+  assert.match(dashboard, /if \(document\.visibilityState !== "hidden"\) \{\s+void refresh\(\);/);
+});

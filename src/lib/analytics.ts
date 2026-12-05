@@ -1,6 +1,20 @@
 import { headers } from "next/headers";
-import { many, run } from "@/lib/db";
+import { dbPoolMax, many as dbMany, run } from "@/lib/db";
+import { coalesceInFlight, createConcurrencyLimiter } from "@/lib/concurrency-limit";
 import { getNotificationHealthSnapshot, getVapidKeyPairStatus } from "@/lib/notifications";
+
+// One dashboard load fans out ~50 reporting queries. Admitting them all at once queued them inside
+// pg-pool, where waiting counts toward connectionTimeoutMillis, so overlapping loads failed with
+// "timeout exceeded when trying to connect" and starved app traffic sharing the pool. Reporting
+// reads now queue here, process-wide, and always leave pool connections free for the app.
+const configuredAnalyticsConcurrency = Number(process.env.ANALYTICS_DB_CONCURRENCY ?? 4);
+const analyticsQueryLimit = createConcurrencyLimiter(
+  Math.min(dbPoolMax - 1, Number.isFinite(configuredAnalyticsConcurrency) ? configuredAnalyticsConcurrency : 4)
+);
+
+function many<T extends Record<string, unknown>>(sql: string, ...params: unknown[]) {
+  return analyticsQueryLimit(() => dbMany<T>(sql, ...params));
+}
 
 const ALLOWED_EVENTS = new Set([
   "app_opened",
@@ -657,8 +671,22 @@ export async function trackServerEvent(input: Omit<AnalyticsEventInput, "userAge
   });
 }
 
-export async function analyticsSummary(
-  options: { includeAutomation?: boolean; startDate?: string; endDate?: string; segments?: AnalyticsSegments } = {}
+type AnalyticsSummaryOptions = { includeAutomation?: boolean; startDate?: string; endDate?: string; segments?: AnalyticsSegments };
+
+// Overlapping refreshes (auto-refresh, several open tabs) of the same view share one computation.
+export const analyticsSummary = coalesceInFlight(
+  (options: AnalyticsSummaryOptions = {}) =>
+    JSON.stringify([
+      options.includeAutomation ?? false,
+      options.startDate ?? null,
+      options.endDate ?? null,
+      Object.entries(options.segments ?? {}).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)),
+    ]),
+  (options: AnalyticsSummaryOptions = {}) => computeAnalyticsSummary(options)
+);
+
+async function computeAnalyticsSummary(
+  options: AnalyticsSummaryOptions = {}
 ) {
   const includeAutomation = options.includeAutomation ?? false;
   const requestedDateRange = normalizeAnalyticsDateRange({ startDate: options.startDate, endDate: options.endDate });

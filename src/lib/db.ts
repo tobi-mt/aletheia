@@ -11,6 +11,10 @@ const dbConnectionTimeoutMillis = Math.max(
   1000,
   Number(process.env.DB_CONNECTION_TIMEOUT_MS ?? (process.env.NODE_ENV === "production" ? 15000 : 5000))
 );
+// The DATABASE_URL targets Neon's PgBouncer pooler, so a modest client pool is safe and leaves
+// headroom for app traffic while reporting queries run (see analytics query limiter).
+const configuredPoolMax = Number(process.env.DB_POOL_MAX ?? 10);
+export const dbPoolMax = Number.isFinite(configuredPoolMax) ? Math.min(50, Math.max(2, Math.floor(configuredPoolMax))) : 10;
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is required. Set it to your Neon Postgres connection string.");
@@ -34,7 +38,7 @@ function poolConfig(url: string) {
   return {
     connectionString: parsed.toString(),
     ssl: needsSsl ? true : undefined,
-    max: 5,
+    max: dbPoolMax,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: dbConnectionTimeoutMillis,
   };
@@ -94,6 +98,8 @@ function isTransientDbError(error: unknown) {
       "connection terminated due to connection timeout",
       "terminating connection",
       "could not connect to server",
+      // pg-pool's acquire timeout, e.g. while a scaled-to-zero Neon compute wakes up.
+      "timeout exceeded when trying to connect",
     ].some((fragment) => normalizedMessage.includes(fragment))
   );
 }

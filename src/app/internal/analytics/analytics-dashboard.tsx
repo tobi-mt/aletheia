@@ -1812,8 +1812,13 @@ export default function AnalyticsDashboard() {
 
     let cancelled = false;
     let refreshTimer: number | null = null;
+    let refreshInFlight = false;
 
     const refresh = async () => {
+      if (refreshInFlight) {
+        return;
+      }
+      refreshInFlight = true;
       try {
         setLoading(true);
         setError(null);
@@ -1843,6 +1848,7 @@ export default function AnalyticsDashboard() {
         }
         setError(err instanceof Error ? err.message : "Failed to load analytics data.");
       } finally {
+        refreshInFlight = false;
         if (!cancelled) {
           setLoading(false);
         }
@@ -1856,8 +1862,11 @@ export default function AnalyticsDashboard() {
       void refresh();
     }
 
+    // Background tabs would otherwise each re-run the full summary every minute.
     refreshTimer = window.setInterval(() => {
-      void refresh();
+      if (document.visibilityState !== "hidden") {
+        void refresh();
+      }
     }, 60000);
 
     return () => {
