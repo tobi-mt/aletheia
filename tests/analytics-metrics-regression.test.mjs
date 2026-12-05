@@ -244,3 +244,18 @@ test("push reach counts native app devices, not only web push subscriptions", ()
   assert.match(notificationReport, /const \w+ = !hasActiveSubscription && !hasNativeDevice\s+\? \("no active subscription"/);
   assert.match(dashboard, /notificationReportSummary\.usersReachable \?\? notificationReportSummary\.usersWithActiveSubscriptions/);
 });
+
+test("reminder opt-in is measured: explicit enables, blockers and readable failure causes", () => {
+  // notification_enabled was dropped from the subscribe route; it is now sent only on an explicit, successful enable.
+  assert.match(client, /trackClientEvent\("notification_enabled", \{\s+channel: "web"/);
+  assert.match(client, /if \(silent\) \{\s+trackClientEvent\("notification_self_healed", \{ trigger: "native_register" \}\);\s+\} else \{\s+trackClientEvent\("notification_enabled", \{ platform, channel: "native" \}\);/);
+  assert.match(client, /if \(!silent\) trackClientEvent\("notification_enable_failed", \{ reason: "permission_denied", platform \}\)/);
+  // Exposure records what blocked the person; automatic time-zone syncs are not counted as user choices.
+  assert.match(client, /notification_blocker: notificationEnableBlocker\(/);
+  assert.match(client, /void updateNotificationTiming\(patch, "auto_timezone"\)/);
+  // Client failures have no server code, so the cause falls back to the client reason.
+  assert.match(analytics, /COALESCE\(NULLIF\(metadata->>'server_error_code', ''\), NULLIF\(metadata->>'reason', ''\), 'unknown'\)/);
+  assert.match(analytics, /export function buildNotificationOptInQuery[\s\S]*?'blocker:' \|\|/);
+  assert.match(analytics, /notificationOptIn: notificationOptInRows/);
+  assert.match(dashboard, /summarizeNotificationOptIn\(payload\?\.notificationOptIn\)/);
+});

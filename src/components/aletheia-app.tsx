@@ -231,6 +231,29 @@ function isNativePushShell() {
   return Capacitor.isNativePlatform() && Boolean(getNativePushPlatform());
 }
 
+function isWebPushUnsupported() {
+  return (
+    typeof window !== "undefined" &&
+    !isNativePushShell() &&
+    (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window))
+  );
+}
+
+// What stops this person from turning on reminders right now; recorded so analytics can show where opt-in breaks down.
+function notificationEnableBlocker(params: {
+  signedIn: boolean;
+  enabled: boolean;
+  configured: boolean;
+  permission: NotificationPermission;
+}) {
+  if (params.enabled) return "already_enabled";
+  if (!params.signedIn) return "sign_in_required";
+  if (isWebPushUnsupported()) return "unsupported_browser";
+  if (!params.configured) return "not_configured";
+  if (params.permission === "denied") return "permission_denied";
+  return "none";
+}
+
 async function traceAppLaunchUrl(flow: "counsel" | "challenge") {
   traceStartup(`native-bridge:App.getLaunchUrl:${flow}:start`);
   try {
@@ -11748,7 +11771,8 @@ function startFirstRunGuestFlow() {
       : silent ? currentPermission : await PushNotifications.requestPermissions().catch(() => ({ receive: "denied" as const }));
     setNotificationPermission(permission.receive === "granted" ? "granted" : permission.receive === "denied" ? "denied" : "default");
     if (permission.receive !== "granted") {
-      trackClientEvent("notification_enable_failed", { reason: "permission_denied", platform });
+      // A silent background check never asked the person, so it is not a failed enable attempt.
+      if (!silent) trackClientEvent("notification_enable_failed", { reason: "permission_denied", platform });
       setNotificationStatus(ts('notifications.notificationsNotEnabledBody'));
       announceNativeRegistration(ts('notifications.notificationsNotEnabled'), ts('notifications.notificationsNotEnabledBody'), "warning");
       return false;
@@ -11862,7 +11886,11 @@ function startFirstRunGuestFlow() {
     setNotificationPermission("granted");
     setNotificationStatus(ts('notifications.notificationsEnabledBody'));
     persistNotificationSubscriptionRefreshAt();
-    trackClientEvent("notification_self_healed", { trigger: "native_register" });
+    if (silent) {
+      trackClientEvent("notification_self_healed", { trigger: "native_register" });
+    } else {
+      trackClientEvent("notification_enabled", { platform, channel: "native" });
+    }
     announceNativeRegistration(ts('notifications.notificationsEnabled'), ts('notifications.notificationsEnabledBody'), "success");
     return true;
   }
@@ -11973,6 +12001,12 @@ function startFirstRunGuestFlow() {
       setNotificationTiming(nextTiming);
       persistNotificationTiming(nextTiming);
       persistNotificationSubscriptionRefreshAt();
+      trackClientEvent("notification_enabled", {
+        channel: "web",
+        preferredLocalHour,
+        preferredTimezone,
+        deliveryStrategy: nextTiming.deliveryStrategy,
+      });
       setNotificationStatus(ts('notifications.notificationsEnabledBody'));
       announceWorkflow(ts('notifications.notificationsEnabled'), ts('notifications.notificationsEnabledBodyTime').replace('{time}', notificationTimeLabel(preferredLocalHour, preferences.language)), "success");
     } catch {
@@ -12233,7 +12267,7 @@ function startFirstRunGuestFlow() {
     });
   }
 
-  async function updateNotificationTiming(patch: Partial<NotificationTiming>) {
+  async function updateNotificationTiming(patch: Partial<NotificationTiming>, trigger: "user" | "auto_timezone" = "user") {
     if (notificationBusy) {
       setNotificationStatus(ts('notifications.preferencesSaving'));
       return;
@@ -12259,6 +12293,7 @@ function startFirstRunGuestFlow() {
       timezone: nextTiming.preferredTimezone,
       timezoneMode: nextTiming.timezoneMode,
       notificationsEnabled,
+      trigger,
     });
     setNotificationStatus(ts('notifications.preferencesSavedBody'));
     if (!user) {
@@ -12301,7 +12336,7 @@ function startFirstRunGuestFlow() {
   }
 
   const updateNotificationTimingInEffect = useEffectEvent((patch: Partial<NotificationTiming>) => {
-    void updateNotificationTiming(patch);
+    void updateNotificationTiming(patch, "auto_timezone");
   });
 
   async function persistJournalEntry({ title, body, messages, source }: {
@@ -17210,7 +17245,22 @@ function AccountPanel({
   function openSection(section: AccountSection) {
     focusTarget.current = section === "overview" ? accountSection : "heading";
     setAccountSection(section);
-    if (section !== "overview") trackClientEvent("feature_destination_opened", { surface: "account", destination: section });
+    if (section !== "overview") {
+      trackClientEvent("feature_destination_opened", {
+        surface: "account",
+        destination: section,
+        ...(section === "notifications"
+          ? {
+              notification_blocker: notificationEnableBlocker({
+                signedIn: Boolean(user),
+                enabled: notificationsEnabled,
+                configured: notificationsConfigured,
+                permission: notificationPermission,
+              }),
+            }
+          : {}),
+      });
+    }
   }
   const exchanges = conversationExchanges(messages).filter((exchange) => exchange.question);
   const hasLocalWorkspaceData = exchanges.length > 0 || decisions.length > 0 || journalEntries.length > 0 || counselContacts.length > 0 || rulesOfLife.length > 0;
@@ -23924,9 +23974,7 @@ function NotificationPanel({
     [timing.preferredTimezone]
   );
   const [supportModalOpen, setSupportModalOpen] = useState(false);
-  const unsupported =
-    typeof window !== "undefined" &&
-    (!isNativePushShell() && (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)));
+  const unsupported = isWebPushUnsupported();
   const enableDisabled = busy || !user || !configured || unsupported || permission === "denied";
   const switchDisabled = enabled ? busy : enableDisabled;
   const signedIn = Boolean(user);

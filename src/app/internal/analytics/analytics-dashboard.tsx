@@ -197,6 +197,7 @@ type AnalyticsPayload = {
   segmentPerformance?: SegmentPerformanceRow[];
   usageRhythm?: UsageRhythmRow[];
   stickiness?: StickinessRow[];
+  notificationOptIn?: Array<{ step: string; people: number }>;
   retentionGrid?: RetentionGridRow[];
   growthMetrics?: GrowthMetricRow[];
   impactBreakdowns?: ImpactBreakdownRow[];
@@ -542,6 +543,35 @@ function formatNotificationReason(reason: NotificationDeliveryReason, reportTs: 
   }
 }
 
+const NOTIFICATION_BLOCKER_LABELS: Record<string, string> = {
+  none: "Nothing blocking: could turn reminders on",
+  already_enabled: "Reminders already on",
+  sign_in_required: "Signed out: an account is required",
+  unsupported_browser: "Browser can't receive push (e.g. iPhone Safari without Home Screen install)",
+  not_configured: "Push not configured on the server",
+  permission_denied: "Notifications blocked in browser settings",
+  not_recorded: "Not recorded (visits before blocker tracking)",
+};
+
+function summarizeNotificationOptIn(rows: Array<{ step: string; people: number }> | undefined) {
+  const list = rows ?? [];
+  const value = (step: string) => list.find((row) => row.step === step)?.people ?? 0;
+  const blockers = list
+    .filter((row) => row.step.startsWith("blocker:") && row.people > 0)
+    .map((row) => {
+      const key = row.step.slice("blocker:".length);
+      return { key, label: NOTIFICATION_BLOCKER_LABELS[key] ?? formatLabel(key), people: row.people };
+    })
+    .sort((a, b) => b.people - a.people);
+  return {
+    available: rows !== undefined,
+    openedSettings: value("opened_settings"),
+    signInClicked: value("sign_in_clicked"),
+    enabled: value("enabled"),
+    blockers,
+  };
+}
+
 function formatNotificationSyncFailureCause(cause: string, reportTs: (key: string) => string) {
   switch (cause) {
     case "sign_in_required":
@@ -556,6 +586,20 @@ function formatNotificationSyncFailureCause(cause: string, reportTs: (key: strin
       return reportTs("notifications.apiNotConfigured");
     case "save_failed":
       return reportTs("notifications.apiSaveFailed");
+    case "permission_denied":
+      return "Person declined the browser permission";
+    case "missing_public_key":
+      return "Web push key missing on server";
+    case "subscription_save_failed":
+      return "Subscription could not be saved";
+    case "client_exception":
+      return "Browser error while subscribing";
+    case "native_registration_failed":
+      return "App could not register for push";
+    case "native_subscription_save_failed":
+      return "App push device could not be saved";
+    case "test_delivery_failed":
+      return "Test notification did not arrive";
     case "unknown":
       return reportTs("internalAnalytics.unknownCause");
     default:
@@ -1855,6 +1899,7 @@ export default function AnalyticsDashboard() {
   const notificationReportVisibleRows = notificationReportIssueRows.length > 0 ? notificationReportIssueRows : notificationReportRows;
   const notificationSyncFailureRows = payload?.notificationSyncFailuresByCause ?? [];
   const notificationSyncFailureTrendRows = payload?.notificationSyncFailureTrend ?? [];
+  const notificationOptIn = summarizeNotificationOptIn(payload?.notificationOptIn);
   const analyticsLanguage = useMemo(
     () => normalizeAnalyticsLanguage(typeof navigator !== "undefined" ? navigator.language : "en"),
     []
@@ -2973,6 +3018,45 @@ export default function AnalyticsDashboard() {
             <p className="mt-4 text-sm text-slate-500">{reportTs("internalAnalytics.noNotificationSyncFailures")}</p>
           )}
         </section>
+
+        {notificationOptIn.available ? (
+          <section className={`${viewClass("operations")} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`}>
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-3xl">
+                <h2 className="text-lg font-semibold">Reminder opt-in</h2>
+                <p className="text-sm text-slate-600">
+                  People who opened notification settings, what stopped them at that moment, and who turned reminders on. Most web visitors are signed out, and web push needs an account.
+                </p>
+              </div>
+              <p className="text-xs text-slate-500">{formatRangeLabel(selectedRange, reportTs)}</p>
+            </div>
+            <div className="mt-4 grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200">
+              {[
+                { label: "Opened notification settings", value: notificationOptIn.openedSettings },
+                { label: "Tapped sign in to enable", value: notificationOptIn.signInClicked },
+                { label: "Turned reminders on", value: notificationOptIn.enabled },
+              ].map((step, index) => (
+                <div key={step.label} className={`p-3 ${index > 0 ? "border-l border-slate-200" : ""}`}>
+                  <p className="text-xs text-slate-500">{step.label}</p>
+                  <p className="mt-1 text-xl font-semibold text-slate-900">{formatCount(step.value)}</p>
+                </div>
+              ))}
+            </div>
+            {notificationOptIn.blockers.length > 0 ? (
+              <ul className="mt-4 divide-y divide-slate-100 text-sm" aria-label="What blocked people in notification settings">
+                {notificationOptIn.blockers.map((blocker) => (
+                  <li key={blocker.key} className="flex items-center justify-between gap-3 py-2">
+                    <span className="text-slate-700">{blocker.label}</span>
+                    <span className="shrink-0 text-slate-600">{formatCount(blocker.people)} {blocker.people === 1 ? "person" : "people"}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="mt-3 text-xs text-slate-500">
+              Enabled counts include the iOS/Android app, where reminders are turned on outside this settings screen.
+            </p>
+          </section>
+        ) : null}
 
         <section className={viewClass("overview", "engagement")}>
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

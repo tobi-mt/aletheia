@@ -143,6 +143,38 @@ type FeatureTrendRow = {
   unique_people: number;
 };
 
+export type NotificationOptInRow = {
+  step: string;
+  people: number;
+};
+
+/**
+ * Reminder opt-in funnel: who opened notification settings, what blocked them at that moment,
+ * and who went on to enable reminders, all within the selected range.
+ */
+export function buildNotificationOptInQuery(resolvedEvents: string, selectedDateFilter: string, trafficFilter: string) {
+  return `WITH scoped AS (
+      SELECT person_id, event_name, metadata
+      FROM ${resolvedEvents} AS analytics_events
+      WHERE ${selectedDateFilter}
+        AND ${trafficFilter}
+        AND (
+          (event_name = 'feature_destination_opened' AND metadata->>'destination' = 'notifications')
+          OR event_name IN ('gate_hit_notifications', 'notification_enabled')
+        )
+    )
+    SELECT 'opened_settings' AS step, COUNT(DISTINCT person_id)::int AS people
+      FROM scoped WHERE event_name = 'feature_destination_opened'
+    UNION ALL
+    SELECT 'blocker:' || COALESCE(NULLIF(metadata->>'notification_blocker', ''), 'not_recorded'), COUNT(DISTINCT person_id)::int
+      FROM scoped WHERE event_name = 'feature_destination_opened'
+      GROUP BY COALESCE(NULLIF(metadata->>'notification_blocker', ''), 'not_recorded')
+    UNION ALL
+    SELECT 'sign_in_clicked', COUNT(DISTINCT person_id)::int FROM scoped WHERE event_name = 'gate_hit_notifications'
+    UNION ALL
+    SELECT 'enabled', COUNT(DISTINCT person_id)::int FROM scoped WHERE event_name = 'notification_enabled'`;
+}
+
 type NotificationSyncFailureCauseRow = {
   cause: string;
   count: number;
@@ -672,6 +704,8 @@ export async function analyticsSummary(
   ]);
   // Awaited after the main batch; this keeps an early failure there from leaving a dangling rejection.
   insightRowsPromise.catch(() => undefined);
+  const notificationOptInPromise = many<NotificationOptInRow>(buildNotificationOptInQuery(resolvedEvents, selectedDateFilter, trafficFilter));
+  notificationOptInPromise.catch(() => undefined);
 
   const [
     overviewRows,
@@ -1138,14 +1172,14 @@ export async function analyticsSummary(
        ORDER BY days.day ASC`
     ),
     many<NotificationSyncFailureCauseRow>(
-      `SELECT COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown') AS cause,
+      `SELECT COALESCE(NULLIF(metadata->>'server_error_code', ''), NULLIF(metadata->>'reason', ''), 'unknown') AS cause,
               COUNT(*)::int AS count,
               COUNT(DISTINCT person_id)::int AS unique_people
        FROM ${resolvedEvents} AS analytics_events
        WHERE event_name IN ('notification_enable_failed', 'notification_self_heal_failed')
          AND ${selectedDateFilter}
          AND ${trafficFilter}
-       GROUP BY COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown')
+       GROUP BY COALESCE(NULLIF(metadata->>'server_error_code', ''), NULLIF(metadata->>'reason', ''), 'unknown')
        ORDER BY count DESC, unique_people DESC, cause ASC`
     ),
     many<NotificationSyncFailureTrendRow>(
@@ -1154,13 +1188,13 @@ export async function analyticsSummary(
        ),
        cause_counts AS (
          SELECT created_at::date AS day,
-                COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown') AS cause,
+                COALESCE(NULLIF(metadata->>'server_error_code', ''), NULLIF(metadata->>'reason', ''), 'unknown') AS cause,
                 COUNT(*)::int AS count
          FROM ${resolvedEvents} AS analytics_events
          WHERE event_name IN ('notification_enable_failed', 'notification_self_heal_failed')
            AND ${selectedDateFilter}
            AND ${trafficFilter}
-         GROUP BY created_at::date, COALESCE(NULLIF(metadata->>'server_error_code', ''), 'unknown')
+         GROUP BY created_at::date, COALESCE(NULLIF(metadata->>'server_error_code', ''), NULLIF(metadata->>'reason', ''), 'unknown')
        ),
        cause_totals AS (
          SELECT cause,
@@ -1597,6 +1631,7 @@ export async function analyticsSummary(
   const funnelSorted = [...funnelRows].sort((a, b) => a.stage_order - b.stage_order);
   const firstStage = funnelSorted[0]?.unique_people ?? 0;
   const [segmentPerformanceRows, usageRhythmRows, stickinessRows, retentionGridRows] = await insightRowsPromise;
+  const notificationOptInRows = await notificationOptInPromise;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -1635,6 +1670,7 @@ export async function analyticsSummary(
     segmentPerformance: segmentPerformanceRows,
     usageRhythm: usageRhythmRows,
     stickiness: stickinessRows,
+    notificationOptIn: notificationOptInRows,
     retentionGrid: retentionGridRows,
     growthMetrics: growthMetricRows,
     impactBreakdowns: impactBreakdownRows,
