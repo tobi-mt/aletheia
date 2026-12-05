@@ -7,6 +7,9 @@ type ReportRow = {
   avatar_url: string | null;
   active_subscription_count: string | number;
   total_subscription_count: string | number;
+  active_native_device_count: string | number;
+  total_native_device_count: string | number;
+  native_last_sent_at: string | null;
   latest_subscription_id: string | null;
   preferred_local_hour: number | null;
   preferred_timezone: string | null;
@@ -40,6 +43,9 @@ export type NotificationDeliveryReportRow = {
   name: string | null;
   avatarUrl: string | null;
   activeSubscriptionCount: number;
+  /** Enabled iOS/Android app devices; these receive pushes through the native channel, not web push. */
+  activeNativeDeviceCount: number;
+  nativeLastSentAt: string | null;
   latestSubscriptionId: string | null;
   preferredLocalHour: number | null;
   preferredTimezone: string | null;
@@ -77,6 +83,8 @@ export type NotificationDeliveryReport = {
     totalUsers: number;
     usersWithActiveSubscriptions: number;
     usersWithoutActiveSubscriptions: number;
+    usersWithNativePush: number;
+    usersReachable: number;
     usersBeforeWindow: number;
     usersAlreadySentToday: number;
     usersWithNoRecipientRow: number;
@@ -210,6 +218,15 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
        WHERE enabled = TRUE
        GROUP BY user_id
      ),
+     native_devices AS (
+       SELECT user_id,
+              COUNT(*) FILTER (WHERE enabled = TRUE)::int AS active_native_device_count,
+              COUNT(*)::int AS total_native_device_count,
+              MAX(last_sent_at) FILTER (WHERE enabled = TRUE) AS native_last_sent_at
+       FROM native_push_devices
+       WHERE user_id IS NOT NULL
+       GROUP BY user_id
+     ),
      subscription_history AS (
        SELECT user_id, COUNT(*)::int AS total_subscription_count
        FROM push_subscriptions
@@ -246,6 +263,9 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
             u.avatar_url,
             COALESCE(subscription_counts.active_subscription_count, 0) AS active_subscription_count,
             COALESCE(subscription_history.total_subscription_count, 0) AS total_subscription_count,
+            COALESCE(native_devices.active_native_device_count, 0) AS active_native_device_count,
+            COALESCE(native_devices.total_native_device_count, 0) AS total_native_device_count,
+            native_devices.native_last_sent_at,
             latest_subscription.latest_subscription_id,
             latest_subscription.preferred_local_hour,
             latest_subscription.preferred_timezone,
@@ -265,16 +285,19 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       FROM users u
       LEFT JOIN subscription_counts ON subscription_counts.user_id = u.id
       LEFT JOIN subscription_history ON subscription_history.user_id = u.id
+      LEFT JOIN native_devices ON native_devices.user_id = u.id
       LEFT JOIN latest_subscription ON latest_subscription.user_id = u.id
       LEFT JOIN comment_blockers ON comment_blockers.user_id = u.id
       LEFT JOIN nudge_blockers ON nudge_blockers.user_id = u.id
       LEFT JOIN failure_rows ON failure_rows.user_id = u.id
       WHERE COALESCE(subscription_history.total_subscription_count, 0) > 0
+         OR COALESCE(native_devices.total_native_device_count, 0) > 0
          OR COALESCE(comment_blockers.comment_no_recipient_row_count, 0) > 0
          OR COALESCE(nudge_blockers.nudge_no_recipient_row_count, 0) > 0
          OR COALESCE(failure_rows.failure_count, 0) > 0
       ORDER BY
-        (COALESCE(subscription_counts.active_subscription_count, 0) = 0) DESC,
+        (COALESCE(subscription_counts.active_subscription_count, 0) = 0
+         AND COALESCE(native_devices.active_native_device_count, 0) = 0) DESC,
         (COALESCE(comment_blockers.comment_no_recipient_row_count, 0)
          + COALESCE(nudge_blockers.nudge_no_recipient_row_count, 0)
          + COALESCE(failure_rows.endpoint_rejected_count, 0)
@@ -287,9 +310,14 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
   const mappedRows = rows.map((row) => {
     const activeSubscriptionCount = Number(row.active_subscription_count ?? 0);
     const hasActiveSubscription = activeSubscriptionCount > 0;
-    const currentVapidFailure = !vapidStatus.configured || !vapidStatus.keyPairValid;
+    const activeNativeDeviceCount = Number(row.active_native_device_count ?? 0);
+    const hasNativeDevice = activeNativeDeviceCount > 0;
+    // VAPID only affects web push; a user with an app device is still reachable without it.
+    const currentVapidFailure = (!vapidStatus.configured || !vapidStatus.keyPairValid) && !hasNativeDevice;
+    // Web timing reasons only apply to web subscribers; app-only users are delivered natively.
+    const webOnlyReason = (reason: NotificationDeliveryReason) => (!hasActiveSubscription && hasNativeDevice ? null : reason);
 
-    const dailyWisdomReason = classifyCurrentReason({
+    const dailyWisdomReason = webOnlyReason(classifyCurrentReason({
       hasActiveSubscription,
       vapidConfigured: vapidStatus.configured,
       vapidKeyPairValid: vapidStatus.keyPairValid,
@@ -297,8 +325,8 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       timezone: row.preferred_timezone,
       lastSentAt: row.last_sent_at,
       currentDate,
-    });
-    const gratitudeReason = classifyCurrentReason({
+    }));
+    const gratitudeReason = webOnlyReason(classifyCurrentReason({
       hasActiveSubscription,
       vapidConfigured: vapidStatus.configured,
       vapidKeyPairValid: vapidStatus.keyPairValid,
@@ -306,8 +334,8 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       timezone: row.preferred_timezone,
       lastSentAt: row.last_gratitude_sent_at,
       currentDate,
-    });
-    const challengeReminderReason = classifyCurrentReason({
+    }));
+    const challengeReminderReason = webOnlyReason(classifyCurrentReason({
       hasActiveSubscription,
       vapidConfigured: vapidStatus.configured,
       vapidKeyPairValid: vapidStatus.keyPairValid,
@@ -315,7 +343,7 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       timezone: row.preferred_timezone,
       lastSentAt: row.last_challenge_notified_at,
       currentDate,
-    });
+    }));
     const lastRefreshedAt = row.updated_at ?? null;
     const refreshDueAt = lastRefreshedAt ? addHours(lastRefreshedAt, 24) : null;
     const refreshDue = hasActiveSubscription && (!lastRefreshedAt || (refreshDueAt ? currentDate.getTime() >= Date.parse(refreshDueAt) : true));
@@ -324,7 +352,7 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
     const pushEndpointRejected = Number(row.endpoint_rejected_count ?? 0) > 0;
     const recentPushFailureReason = latestReasonFromFailure(row);
 
-    const commentReason = !hasActiveSubscription
+    const commentReason = !hasActiveSubscription && !hasNativeDevice
       ? ("no active subscription" as const)
       : currentVapidFailure
         ? ("VAPID failure" as const)
@@ -334,7 +362,7 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
             ? ("push endpoint rejected" as const)
             : null;
 
-    const nudgeReason = !hasActiveSubscription
+    const nudgeReason = !hasActiveSubscription && !hasNativeDevice
       ? ("no active subscription" as const)
       : currentVapidFailure
         ? ("VAPID failure" as const)
@@ -359,6 +387,8 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       name: row.name,
       avatarUrl: row.avatar_url,
       activeSubscriptionCount,
+      activeNativeDeviceCount,
+      nativeLastSentAt: row.native_last_sent_at ?? null,
       latestSubscriptionId: row.latest_subscription_id,
       preferredLocalHour: row.preferred_local_hour ?? null,
       preferredTimezone: row.preferred_timezone ?? null,
@@ -390,7 +420,9 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
     (acc, row) => {
       acc.totalUsers += 1;
       acc.usersWithActiveSubscriptions += row.activeSubscriptionCount > 0 ? 1 : 0;
-      acc.usersWithoutActiveSubscriptions += row.activeSubscriptionCount === 0 ? 1 : 0;
+      acc.usersWithoutActiveSubscriptions += countIf(row.activeSubscriptionCount === 0 && row.activeNativeDeviceCount === 0);
+      acc.usersWithNativePush += countIf(row.activeNativeDeviceCount > 0);
+      acc.usersReachable += countIf(row.activeSubscriptionCount > 0 || row.activeNativeDeviceCount > 0);
       acc.usersBeforeWindow += countIf(row.dailyWisdomReason === "before window" || row.gratitudeReason === "before window" || row.challengeReminderReason === "before window");
       acc.usersAlreadySentToday += countIf(row.dailyWisdomReason === "already sent today" || row.gratitudeReason === "already sent today" || row.challengeReminderReason === "already sent today");
       acc.usersWithNoRecipientRow += countIf(row.commentReason === "no recipient row" || row.nudgeReason === "no recipient row");
@@ -411,6 +443,8 @@ export async function getNotificationDeliveryReport(lookbackDays = 30): Promise<
       totalUsers: 0,
       usersWithActiveSubscriptions: 0,
       usersWithoutActiveSubscriptions: 0,
+      usersWithNativePush: 0,
+      usersReachable: 0,
       usersBeforeWindow: 0,
       usersAlreadySentToday: 0,
       usersWithNoRecipientRow: 0,

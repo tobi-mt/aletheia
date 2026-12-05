@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bucketGrowthSeries, compareProportions, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, segmentFindings, summarizeRetentionGrid, trailingAverage } from "../src/lib/analytics-stats.ts";
+import { bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage } from "../src/lib/analytics-stats.ts";
 
 test("axis ticks are unique, ascending, and cover small and large maxima", () => {
   assert.deepEqual(niceTicks(2), [0, 1, 2]);
@@ -103,4 +103,23 @@ test("retention grid hides immature cells and weights the average curve by cohor
   assert.deepEqual(cohorts.map((cohort) => cohort.rates), [[40, 20], [20, null]]);
   assert.deepEqual(curve.map((point) => [point.week_offset, point.rate_pct, point.people, point.cohorts]), [[1, 25, 40, 2], [2, 20, 10, 1]]);
   assert.deepEqual(summarizeRetentionGrid([]).curve, []);
+});
+
+test("pooled retention weights by people so one tiny cohort cannot headline 100%", () => {
+  const pooled = pooledCohortRetention([
+    { signups: 34, retained: 0 },
+    { signups: 17, retained: 0 },
+    { signups: 1, retained: 1 },
+    { signups: 0, retained: 0 },
+  ]);
+  assert.deepEqual(pooled, { signups: 52, retained: 1, cohorts: 3, rate_pct: 1.9 });
+  assert.equal(pooledCohortRetention([]), null);
+});
+
+test("feature reach shares never round a real audience down to 0%", () => {
+  assert.equal(formatShare(15, 4834), "<1%");
+  assert.equal(formatShare(0, 4834), "0%");
+  assert.equal(formatShare(61, 1000), "6.1%");
+  assert.equal(formatShare(500, 1000), "50%");
+  assert.equal(formatShare(5, 0), "0%");
 });

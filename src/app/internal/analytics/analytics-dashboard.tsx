@@ -4,7 +4,7 @@ import { type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEv
 import { getTranslation, loadTranslationsWithFallbackSync, type TranslationData } from "@/lib/translations";
 import { type LanguageCode } from "@/lib/localization";
 import { installNativeWebFetchProxy } from "@/lib/native-web";
-import { bucketGrowthSeries, compareProportions, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, segmentFindings, summarizeRetentionGrid, trailingAverage, type RetentionGridRow, type SegmentFinding, type SegmentPerformanceRow } from "@/lib/analytics-stats";
+import { bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage, type RetentionGridRow, type SegmentFinding, type SegmentPerformanceRow } from "@/lib/analytics-stats";
 
 installNativeWebFetchProxy();
 
@@ -228,6 +228,8 @@ type NotificationDeliveryReportRow = {
   name: string | null;
   avatarUrl: string | null;
   activeSubscriptionCount: number;
+  activeNativeDeviceCount?: number;
+  nativeLastSentAt?: string | null;
   latestSubscriptionId: string | null;
   preferredLocalHour: number | null;
   preferredTimezone: string | null;
@@ -265,6 +267,8 @@ type NotificationDeliveryReportPayload = {
     totalUsers: number;
     usersWithActiveSubscriptions: number;
     usersWithoutActiveSubscriptions: number;
+    usersWithNativePush?: number;
+    usersReachable?: number;
     usersBeforeWindow: number;
     usersAlreadySentToday: number;
     usersWithNoRecipientRow: number;
@@ -343,6 +347,10 @@ const SEGMENT_VALUE_LABELS: Record<string, string> = {
   macos: "macOS",
   ig: "Instagram",
   fb: "Facebook",
+  instagram: "Instagram",
+  facebook: "Facebook",
+  substack: "Substack",
+  direct: "Direct",
   unknown: "Unknown",
 };
 
@@ -357,6 +365,22 @@ function formatSegmentValue(dimension: string, value: string) {
     }
   }
   return SEGMENT_VALUE_LABELS[value] ?? formatLabel(value);
+}
+
+function formatCohortDate(cohort: string, granularity: "week" | "month") {
+  const date = new Date(`${cohort.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.valueOf())) return cohort;
+  return granularity === "week"
+    ? `Week of ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+    : date.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+function formatLanguageName(code: string) {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
 }
 
 const COUNTRY_ESTIMATE_NOTE = "Country estimated from the device time zone, not a verified location; travel, VPNs, and manual clock settings can differ.";
@@ -521,17 +545,17 @@ function formatNotificationReason(reason: NotificationDeliveryReason, reportTs: 
 function formatNotificationSyncFailureCause(cause: string, reportTs: (key: string) => string) {
   switch (cause) {
     case "sign_in_required":
-      return reportTs("apiSignInRequired");
+      return reportTs("notifications.apiSignInRequired");
     case "invalid_subscription":
-      return reportTs("apiInvalidSubscription");
+      return reportTs("notifications.apiInvalidSubscription");
     case "invalid_json":
     case "body_required":
     case "body_too_large":
-      return reportTs("apiInvalidInput");
+      return reportTs("notifications.apiInvalidInput");
     case "not_configured":
-      return reportTs("apiNotConfigured");
+      return reportTs("notifications.apiNotConfigured");
     case "save_failed":
-      return reportTs("apiSaveFailed");
+      return reportTs("notifications.apiSaveFailed");
     case "unknown":
       return reportTs("internalAnalytics.unknownCause");
     default:
@@ -641,9 +665,13 @@ function buildRangeMomentum(rows: UsageTrendRow[], generatedAt?: string) {
     : rows;
   const [previous, current] = completedRows.slice(-2);
   if (!previous || !current) {
-    return { eventChange: null, activeUserChange: null, peopleBase: 0, eventBase: 0 };
+    return { eventChange: null, activeUserChange: null, peopleBase: 0, eventBase: 0, currentPeople: null, previousPeople: null, currentEvents: null, previousEvents: null };
   }
   return {
+    currentPeople: current.unique_people,
+    previousPeople: previous.unique_people,
+    currentEvents: current.events,
+    previousEvents: previous.events,
     eventChange: percentageChange(current.events, previous.events),
     activeUserChange: percentageChange(current.unique_people, previous.unique_people),
     peopleBase: Math.max(current.unique_people, previous.unique_people),
@@ -689,16 +717,19 @@ function formatPValue(value: number | null) {
 }
 
 const MIN_SAMPLE_FOR_INSIGHT = 10;
+// Builds before this date tagged every visitor as returning, so first-run funnels and eligible activation start here.
+const FIRST_RUN_TRACKING_SINCE = "5 Dec 2026";
 const MIN_DAILY_PEOPLE_FOR_CHANGE_ALERT = 20;
 const MIN_DAILY_EVENTS_FOR_CHANGE_ALERT = 100;
 
-function buildDashboardInsights({ funnelRows, growthMetrics, notificationIssues, authFailureRows, authPrompt, latestRetention, segmentGaps = [], segmentRows = [] }: {
+function buildDashboardInsights({ funnelRows, growthMetrics, notificationIssues, activeSubscriptions, authFailureRows, authPrompt, latestRetention, segmentGaps = [], segmentRows = [] }: {
   funnelRows: FunnelStage[];
   growthMetrics: Record<string, GrowthMetricRow>;
   notificationIssues: number;
+  activeSubscriptions?: number | null;
   authFailureRows: AuthFailureRow[];
   authPrompt?: AuthPromptOverview;
-  latestRetention?: CohortBreakdownRow;
+  latestRetention?: ReturnType<typeof pooledCohortRetention>;
   segmentGaps?: SegmentFinding[];
   segmentRows?: SegmentPerformanceRow[];
 }): DashboardInsight[] {
@@ -732,10 +763,15 @@ function buildDashboardInsights({ funnelRows, growthMetrics, notificationIssues,
     action: "Ask for a lightweight outcome after counsel is applied, then separate response coverage from positive-outcome rate.", tone: "amber",
   });
 
-  if (notificationIssues > 0) insights.push({
+  if (activeSubscriptions === 0) insights.push({
+    priority: 85, eyebrow: "Reliability", title: "Nobody can receive daily notifications",
+    detail: `No account has an active web or app push channel${notificationIssues > 0 ? `; ${formatCount(notificationIssues)} ${notificationIssues === 1 ? "account is" : "accounts are"} waiting for one` : ""}.`,
+    action: "Check that enabling notifications saves a subscription (Operations → Notification sync failures), then re-prompt people who opted in.", tone: "rose",
+  });
+  else if (notificationIssues > 0) insights.push({
     priority: 85, eyebrow: "Reliability", title: "Restore notification reach",
-    detail: `${formatCount(notificationIssues)} users currently have a delivery blocker.`,
-    action: "Start with rejected endpoints, missing recipient rows, and VAPID failures shown in the delivery report.", tone: "rose",
+    detail: `${formatCount(notificationIssues)} ${notificationIssues === 1 ? "account has" : "accounts have"} a delivery blocker.`,
+    action: "Open the push delivery report and fix the most common blocker reason first.", tone: "rose",
   });
 
   // Cancellations, typos, wrong passwords, and throttling are user-side outcomes, not defects to fix.
@@ -759,9 +795,9 @@ function buildDashboardInsights({ funnelRows, growthMetrics, notificationIssues,
     action: "Test timing and value framing after the user receives counsel, while keeping the sample-size caveat visible.", tone: "amber",
   });
 
-  if (latestRetention && latestRetention.signups >= 5 && latestRetention.retention_pct < 20) insights.push({
+  if (latestRetention && latestRetention.signups >= MIN_SAMPLE_FOR_INSIGHT && latestRetention.rate_pct < 20) insights.push({
     priority: 65, eyebrow: "Retention", title: "Strengthen the return loop",
-    detail: `The latest mature cohort retained ${latestRetention.retention_pct}% after 30 days (${formatCount(latestRetention.retained)} of ${formatCount(latestRetention.signups)}).`,
+    detail: `${latestRetention.rate_pct}% of new accounts came back 30 days after signing up (${formatCount(latestRetention.retained)} of ${formatCount(latestRetention.signups)} across ${latestRetention.cohorts} monthly ${latestRetention.cohorts === 1 ? "cohort" : "cohorts"}).`,
     action: "Connect the first meaningful action to a clear next visit, reminder, or counsel follow-up.", tone: "blue",
   });
 
@@ -1715,9 +1751,9 @@ export default function AnalyticsDashboard() {
 
   async function shareReportSnapshot() {
     if (!payload) return setError("Load the dashboard before sharing a snapshot.");
-    const activationRate = (growthMetrics.eligible_activation_rate ?? growthMetrics.activation_rate)?.rate;
-    const retentionCohort = monthlyCohorts.at(-1);
-    const summary = `Aletheia analytics — ${formatRangeLabel(selectedRange, reportTs)}\nActive people: ${activePeople}\nEvents: ${overview.events_30d ?? "n/a"}\nEligible activation: ${typeof activationRate === "number" ? `${activationRate}%` : "n/a"}\n30-day retention: ${retentionCohort ? `${retentionCohort.retention_pct}% (${retentionCohort.retained} of ${retentionCohort.signups})` : "n/a (no mature cohort yet)"}`;
+    const activationRate = activationMetric?.rate;
+    const retention = pooledCohortRetention(monthlyCohorts);
+    const summary = `Aletheia analytics — ${formatRangeLabel(selectedRange, reportTs)}\nActive people: ${activePeople}\nEvents: ${overview.events_30d ?? "n/a"}\n${activationLabel}: ${typeof activationRate === "number" ? `${activationRate}%` : "n/a"}\n30-day retention: ${retention ? `${retention.rate_pct}% (${retention.retained} of ${retention.signups})` : "n/a (no mature cohort yet)"}`;
     try {
       if (navigator.share) await navigator.share({ title: "Aletheia analytics snapshot", text: summary });
       else await navigator.clipboard.writeText(summary);
@@ -1791,12 +1827,16 @@ export default function AnalyticsDashboard() {
   const overview = payload?.overview ?? {};
   const weeklyCohorts = payload?.cohortBreakdowns?.weekly ?? [];
   const monthlyCohorts = payload?.cohortBreakdowns?.monthly ?? [];
+  const pooledRetention = pooledCohortRetention(monthlyCohorts);
   const funnelRows = payload?.funnel30d ?? [];
   const audienceRows = payload?.audienceBreakdowns ?? [];
   const growthMetrics = Object.fromEntries((payload?.growthMetrics ?? []).map((row) => [row.metric, row]));
   const previousGrowthMetrics = Object.fromEntries((comparisonPayload?.growthMetrics ?? []).map((row) => [row.metric, row]));
-  const activationMetric = growthMetrics.eligible_activation_rate ?? growthMetrics.activation_rate;
-  const previousActivationMetric = previousGrowthMetrics.eligible_activation_rate ?? previousGrowthMetrics.activation_rate;
+  // Eligible (first-run) activation is preferred; until it has a sample, fall back to all active people and say so.
+  const activationUsesEligible = hasRateSample(growthMetrics.eligible_activation_rate);
+  const activationMetric = activationUsesEligible ? growthMetrics.eligible_activation_rate : growthMetrics.activation_rate;
+  const previousActivationMetric = activationUsesEligible ? previousGrowthMetrics.eligible_activation_rate : previousGrowthMetrics.activation_rate;
+  const activationLabel = activationUsesEligible ? "Eligible activation" : "Activation (all visitors)";
   const positiveOutcomeMetric = growthMetrics.positive_outcome_rate ?? growthMetrics.impact_rate;
   const outcomeResponseMetric = growthMetrics.outcome_response_rate;
   const impactRows = payload?.impactBreakdowns ?? [];
@@ -1804,6 +1844,7 @@ export default function AnalyticsDashboard() {
   const authFailureRows = payload?.authFailures30d ?? [];
   const topicRows = payload?.topics30d ?? [];
   const languageRows = payload?.languageDistribution30d ?? [];
+  const knownLanguageRows = languageRows.filter((row) => row.language && row.language !== "unknown");
   const frictionRows = payload?.frictionSignals30d ?? [];
   const authPromptOverview = payload?.authPrompts30d?.overview;
   const topScreensMax = topScreens.reduce((max, row) => Math.max(max, row.count), 0);
@@ -1825,7 +1866,8 @@ export default function AnalyticsDashboard() {
   const reportTs = (key: string, fallback?: string) => {
     const missingFallback = "__missing__";
     const value = getTranslation(analyticsTranslations as TranslationData, key, fallback ?? missingFallback);
-    if (value === missingFallback) return key;
+    // Never surface a raw translation key; fall back to a readable label from its last segment.
+    if (value === missingFallback) return formatLabel((key.split(".").pop() ?? key).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase());
     return Array.isArray(value) ? value.join(", ") : String(value);
   };
   const notificationSyncFailureTrend = buildNotificationSyncFailureSeries(notificationSyncFailureTrendRows, reportTs);
@@ -1839,16 +1881,18 @@ export default function AnalyticsDashboard() {
     funnelRows,
     growthMetrics: { ...growthMetrics, activation_rate: activationMetric, impact_rate: positiveOutcomeMetric },
     notificationIssues: notificationReportSummary?.usersWithIssues ?? 0,
+    activeSubscriptions: notificationReportSummary
+      ? notificationReportSummary.usersReachable ?? notificationReportSummary.usersWithActiveSubscriptions
+      : null,
     authFailureRows,
     authPrompt: authPromptOverview,
-    latestRetention: monthlyCohorts.at(-1),
+    latestRetention: pooledRetention,
     segmentGaps: significantSegments,
     segmentRows: segmentPerformanceRows,
   });
   const activePeople = growthMetrics.activation_rate?.denominator ?? 0;
   const previousActivePeople = previousGrowthMetrics.activation_rate?.denominator;
-  const previousMonthlyCohort = comparisonPayload?.cohortBreakdowns?.monthly?.at(-1);
-  const latestMonthlyCohort = monthlyCohorts.at(-1);
+  const previousPooledRetention = pooledCohortRetention(comparisonPayload?.cohortBreakdowns?.monthly ?? []);
   const workingWell: Array<{ eyebrow: string; title: string; detail: string }> = [];
   const strengthSegments = significantSegments
     .filter((candidate) => candidate.lift_pp > 0)
@@ -1889,11 +1933,11 @@ export default function AnalyticsDashboard() {
       });
     }
   }
-  if (latestMonthlyCohort && latestMonthlyCohort.signups >= MIN_SAMPLE_FOR_INSIGHT && latestMonthlyCohort.retention_pct >= 30) {
+  if (pooledRetention && pooledRetention.signups >= MIN_SAMPLE_FOR_INSIGHT && pooledRetention.rate_pct >= 30) {
     workingWell.push({
       eyebrow: "Retention",
       title: "New accounts are sticking",
-      detail: `${latestMonthlyCohort.retention_pct}% of the latest mature monthly cohort came back after 30 days (${formatCount(latestMonthlyCohort.retained)} of ${formatCount(latestMonthlyCohort.signups)}).`,
+      detail: `${pooledRetention.rate_pct}% of new accounts came back 30 days after signing up (${formatCount(pooledRetention.retained)} of ${formatCount(pooledRetention.signups)}).`,
     });
   }
   const rhythmRows = payload?.usageRhythm ?? [];
@@ -1956,19 +2000,21 @@ export default function AnalyticsDashboard() {
     return index >= 0 ? [{ index, label: `Release ${annotation.version}` }] : [];
   });
   const alerts = [
-    activePeople < targets.active_people ? `Active people are below the ${targets.active_people} target.` : null,
+    stickinessCurrent && stickinessCurrent.monthly_people < targets.active_people ? `People active in the last 28 days (${formatCount(stickinessCurrent.monthly_people)}) are below the ${formatCount(targets.active_people)} target.` : null,
     // Rate alerts only fire with a measured sample; an empty denominator is "no data", not 0%.
-    hasRateSample(activationMetric) && activationMetric.denominator >= MIN_SAMPLE_FOR_INSIGHT && activationMetric.rate < targets.activation_rate ? `Eligible-visitor activation is below the ${targets.activation_rate}% target (${formatRateSample(activationMetric)}).` : null,
-    latestMonthlyCohort && latestMonthlyCohort.signups >= MIN_SAMPLE_FOR_INSIGHT && latestMonthlyCohort.retention_pct < targets.retention_30d ? `30-day retention is below the ${targets.retention_30d}% target (${formatCount(latestMonthlyCohort.retained)} of ${formatCount(latestMonthlyCohort.signups)} accounts).` : null,
+    hasRateSample(activationMetric) && activationMetric.denominator >= MIN_SAMPLE_FOR_INSIGHT && activationMetric.rate < targets.activation_rate ? `${activationLabel} is below the ${targets.activation_rate}% target (${formatRateSample(activationMetric)}).` : null,
+    pooledRetention && pooledRetention.signups >= MIN_SAMPLE_FOR_INSIGHT && pooledRetention.rate_pct < targets.retention_30d ? `30-day retention is below the ${targets.retention_30d}% target (${formatCount(pooledRetention.retained)} of ${formatCount(pooledRetention.signups)} accounts).` : null,
     hasRateSample(positiveOutcomeMetric) && positiveOutcomeMetric.denominator >= MIN_SAMPLE_FOR_INSIGHT && positiveOutcomeMetric.rate < targets.impact_rate ? `Positive reported outcomes are below the ${targets.impact_rate}% target (${formatRateSample(positiveOutcomeMetric)}).` : null,
     rangeMomentum.activeUserChange !== null && rangeMomentum.peopleBase >= MIN_DAILY_PEOPLE_FOR_CHANGE_ALERT && Math.abs(rangeMomentum.activeUserChange) >= 50 ? `Daily active people changed ${formatDelta(rangeMomentum.activeUserChange)} versus the prior day.` : null,
-    rangeMomentum.eventChange !== null && rangeMomentum.eventBase >= MIN_DAILY_EVENTS_FOR_CHANGE_ALERT && Math.abs(rangeMomentum.eventChange) >= 50 ? `Daily events changed ${formatDelta(rangeMomentum.eventChange)} versus the prior day.` : null,
+    // Event spikes from a handful of people are noise (one heavy session can do it), so both bases must be met.
+    rangeMomentum.eventChange !== null && rangeMomentum.peopleBase >= MIN_DAILY_PEOPLE_FOR_CHANGE_ALERT && rangeMomentum.eventBase >= MIN_DAILY_EVENTS_FOR_CHANGE_ALERT && Math.abs(rangeMomentum.eventChange) >= 50 ? `Daily events changed ${formatDelta(rangeMomentum.eventChange)} versus the prior day.` : null,
     notificationSyncFailureSpike.detected ? `Notification sync failures are ${notificationSyncFailureSpike.ratio.toFixed(1)}× the trailing average.` : null,
   ].filter((value): value is string => Boolean(value));
   const coverageReferenceTime = payload?.generatedAt ? Date.parse(payload.generatedAt) : 0;
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
+    // Exact colors keep heatmaps, bars and retention cells visible in Print/PDF; scroll areas expand so wide tables are not clipped.
+    <main className="min-h-screen bg-slate-100 text-slate-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact] print:[&_.overflow-x-auto]:overflow-visible print:[&_table]:min-w-0">
       <nav className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl px-4 sm:px-6 lg:px-8">
           <span className="border-b-2 border-slate-900 px-3 py-3 text-sm font-semibold text-slate-900">Analytics</span>
@@ -2160,10 +2206,10 @@ export default function AnalyticsDashboard() {
         </nav>
 
         <section className={`${viewClass("overview")} grid grid-cols-2 gap-3 xl:grid-cols-4`}>
-          <MetricCard label="Active people" value={formatCount(activePeople)} tone="teal" comparison={formatComparison(activePeople, previousActivePeople)} target={formatCount(targets.active_people)} />
+          <MetricCard label="Active people" value={formatCount(activePeople)} tone="teal" comparison={formatComparison(activePeople, previousActivePeople)} detail={stickinessCurrent ? `${formatCount(stickinessCurrent.monthly_people)} active in the last 28 days` : undefined} target={`${formatCount(targets.active_people)} active in 28 days`} />
           <MetricCard label="Events" value={formatCount(overview.events_30d ?? 0)} tone="blue" comparison={formatComparison(overview.events_30d ?? 0, comparisonPayload?.overview.events_30d)} />
-          <MetricCard label="Eligible activation" value={formatRateValue(activationMetric)} detail={formatRateSample(activationMetric, "eligible visitors")} tone="amber" comparison={hasRateSample(activationMetric) ? formatRateComparison(activationMetric.rate, hasRateSample(previousActivationMetric) ? previousActivationMetric.rate : undefined) : undefined} target={`${targets.activation_rate}%`} />
-          <MetricCard label="30-day retention" value={latestMonthlyCohort ? `${latestMonthlyCohort.retention_pct}%` : "Not mature"} detail={latestMonthlyCohort ? `${formatCount(latestMonthlyCohort.retained)} of ${formatCount(latestMonthlyCohort.signups)} accounts · ${latestMonthlyCohort.cohort.slice(0, 7)} cohort` : "No cohort has completed its 37-day window"} tone="slate" comparison={latestMonthlyCohort ? formatRateComparison(latestMonthlyCohort.retention_pct, previousMonthlyCohort?.retention_pct) : undefined} target={`${targets.retention_30d}%`} />
+          <MetricCard label={activationLabel} value={formatRateValue(activationMetric)} detail={activationUsesEligible ? formatRateSample(activationMetric, "first-time visitors") : `${formatRateSample(activationMetric, "active people")} · first-time tracking began ${FIRST_RUN_TRACKING_SINCE}`} tone="amber" comparison={hasRateSample(activationMetric) ? formatRateComparison(activationMetric.rate, hasRateSample(previousActivationMetric) ? previousActivationMetric.rate : undefined) : undefined} target={`${targets.activation_rate}%`} />
+          <MetricCard label="30-day retention" value={pooledRetention ? `${pooledRetention.rate_pct}%` : "Not mature"} detail={pooledRetention ? `${formatCount(pooledRetention.retained)} of ${formatCount(pooledRetention.signups)} accounts · ${pooledRetention.cohorts} monthly ${pooledRetention.cohorts === 1 ? "cohort" : "cohorts"}${pooledRetention.signups < MIN_SAMPLE_FOR_INSIGHT ? " · small sample" : ""}` : "No signup has completed its 37-day window"} tone="slate" comparison={pooledRetention ? formatRateComparison(pooledRetention.rate_pct, previousPooledRetention?.rate_pct) : undefined} target={`${targets.retention_30d}%`} />
         </section>
 
         <details className="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
@@ -2225,7 +2271,7 @@ export default function AnalyticsDashboard() {
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label="Signed-in coverage" value={formatCoverage(overview.identified_active_users_30d ?? 0, activePeople)} tone="blue" />
-              <MetricCard label="Known country" value={formatCoverage(knownCountryPeople, countryPeople)} detail={countryPeople > 0 ? `${formatCount(knownCountryPeople)} of ${formatCount(countryPeople)} people${countryEstimateDetail ? ` · ${formatCount(estimatedCountryPeople)} estimated from time zone` : ""}` : undefined} tone={knownCountryPeople > 0 ? "teal" : "rose"} />
+              <MetricCard label="Known country" value={formatCoverage(knownCountryPeople, countryPeople)} detail={countryPeople > 0 ? `${formatCount(knownCountryPeople)} of ${formatCount(countryPeople)} people${countryEstimateDetail ? ` · ${formatCount(estimatedCountryPeople)} estimated from time zone` : ""}${knownCountryPeople === 0 ? ` · location capture began ${FIRST_RUN_TRACKING_SINCE}` : ""}` : undefined} tone={knownCountryPeople > 0 ? "teal" : "rose"} />
               <MetricCard label="Classified browser" value={formatCoverage(classifiedBrowserObservations, browserObservations)} tone="amber" />
               <MetricCard label="Outcome response coverage" value={formatRateValue(outcomeResponseMetric)} detail={formatRateSample(outcomeResponseMetric)} tone={(outcomeResponseMetric?.rate ?? 0) > 0 ? "teal" : "rose"} />
             </div>
@@ -2241,8 +2287,12 @@ export default function AnalyticsDashboard() {
                 <p className="text-sm text-slate-600">What the evidence in the selected range says is working, and what to fix next.</p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1.5">Daily people {formatDelta(rangeMomentum.activeUserChange)}</span>
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1.5">Daily events {formatDelta(rangeMomentum.eventChange)}</span>
+                {rangeMomentum.currentPeople !== null ? (
+                  <span className="rounded-lg bg-slate-100 px-2.5 py-1.5" title="Last complete day compared with the day before it">
+                    Yesterday {formatPeople(rangeMomentum.currentPeople)} vs {formatCount(rangeMomentum.previousPeople ?? 0)}
+                    {rangeMomentum.peopleBase >= MIN_DAILY_PEOPLE_FOR_CHANGE_ALERT ? ` (${formatDelta(rangeMomentum.activeUserChange)})` : " · small sample"}
+                  </span>
+                ) : null}
               </div>
             </div>
             <h3 className="mt-5 text-xs font-semibold uppercase tracking-wide text-emerald-700">Working well</h3>
@@ -2471,7 +2521,7 @@ export default function AnalyticsDashboard() {
             <p className="text-sm text-slate-600">Stable variant assignment with unique-person exposure and conversion counts. Lift is in percentage points against the baseline arm; significance is a two-sided two-proportion z-test and needs at least 30 people per arm. Treat p ≥ 0.05 as directional, not causal.</p>
           </div>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[42rem] text-left text-sm">
+            <table className="w-full min-w-[42rem] text-left text-sm [&_td]:pr-4 [&_th]:whitespace-nowrap [&_th]:pr-4">
               <thead className="text-slate-500"><tr><th className="pb-2">Experiment</th><th className="pb-2">Variant</th><th className="pb-2">Exposed</th><th className="pb-2">Converted</th><th className="pb-2">Rate</th><th className="pb-2">Lift vs control</th><th className="pb-2">Significance</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {experimentRows.map((row) => {
@@ -2494,6 +2544,9 @@ export default function AnalyticsDashboard() {
               </tbody>
             </table>
             {experimentRows.length === 0 ? <p className="py-3 text-sm text-slate-500">No experiment exposures captured yet.</p> : null}
+            {experimentRows.some((row) => experimentRows.filter((candidate) => candidate.experiment === row.experiment).length === 1)
+              ? <p className="py-3 text-xs text-slate-500">An experiment with a single row has no comparison arm yet. Only first-time visitors are exposed, and they have been recognised since {FIRST_RUN_TRACKING_SINCE}, so lift appears once both arms collect data.</p>
+              : null}
           </div>
         </section>
 
@@ -2517,6 +2570,7 @@ export default function AnalyticsDashboard() {
           <div>
             <h2 className="text-lg font-semibold">Audience, geography, and access</h2>
             <p className="text-sm text-slate-600">Privacy-safe app runtime, device, operating system, browser, country, and acquisition breakdowns from app opens.</p>
+            <p className="mt-1 text-xs text-slate-500">“Unknown” mostly means the visit predates that signal: app platform has been recorded since September 2026 and country since {FIRST_RUN_TRACKING_SINCE}. Counts are people who opened the app, so totals can be slightly below Active people (which also counts background activity such as notification checks).</p>
           </div>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <BreakdownList title="App runtime" rows={audienceRows.filter((row) => row.dimension === "runtime")} />
@@ -2600,7 +2654,7 @@ export default function AnalyticsDashboard() {
         <section className={`${viewClass("audience")} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`}>
           <h2 className="text-lg font-semibold">Acquisition to retention</h2>
           <p className="text-sm text-slate-600">Signup sources connected to observed 7-day and 30-day return behavior.</p>
-          <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[36rem] text-left text-sm"><thead className="border-b border-slate-200 text-xs uppercase text-slate-500"><tr><th className="py-2">Source</th><th>Signups</th><th>Retained 7d</th><th>7d rate</th><th>Retained 30d</th><th>30d rate</th></tr></thead><tbody className="divide-y divide-slate-100">{(payload?.acquisitionRetention ?? []).map((row) => <tr key={row.acquisition}><td className="py-3 font-medium">{formatLabel(row.acquisition)}</td><td>{formatCount(row.signups)}</td><td>{formatCount(row.retained_7d)} of {formatCount(row.eligible_7d ?? row.signups)}</td><td>{row.retention_7d_pct === null ? <span className="text-slate-400">Maturing</span> : `${row.retention_7d_pct}%`}</td><td>{formatCount(row.retained_30d)} of {formatCount(row.eligible_30d ?? row.signups)}</td><td>{row.retention_30d_pct === null ? <span className="text-slate-400">Maturing</span> : `${row.retention_30d_pct}%`}</td></tr>)}</tbody></table>{(payload?.acquisitionRetention ?? []).length === 0 ? <p className="py-4 text-sm text-slate-500">No attributable signup cohorts yet.</p> : null}</div>
+          <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[36rem] text-left text-sm"><thead className="border-b border-slate-200 text-xs uppercase text-slate-500"><tr><th className="py-2">Source</th><th>Signups</th><th>Retained 7d</th><th>7d rate</th><th>Retained 30d</th><th>30d rate</th></tr></thead><tbody className="divide-y divide-slate-100">{(payload?.acquisitionRetention ?? []).map((row) => <tr key={row.acquisition}><td className="py-3 font-medium">{formatSegmentValue("acquisition", row.acquisition)}</td><td>{formatCount(row.signups)}</td><td>{formatCount(row.retained_7d)} of {formatCount(row.eligible_7d ?? row.signups)}</td><td>{row.retention_7d_pct === null ? <span className="text-slate-400">Maturing</span> : `${row.retention_7d_pct}%`}</td><td>{formatCount(row.retained_30d)} of {formatCount(row.eligible_30d ?? row.signups)}</td><td>{row.retention_30d_pct === null ? <span className="text-slate-400">Maturing</span> : `${row.retention_30d_pct}%`}</td></tr>)}</tbody></table>{(payload?.acquisitionRetention ?? []).length === 0 ? <p className="py-4 text-sm text-slate-500">No attributable signup cohorts yet.</p> : null}</div>
         </section>
 
         <section className={`${viewClass("audience")} rounded-2xl border border-slate-200 bg-white p-5 shadow-sm`}>
@@ -2706,7 +2760,13 @@ export default function AnalyticsDashboard() {
                 <MetricCard label={reportTs("internalAnalytics.pushEndpointRejected")} value={formatCount(notificationReportSummary.usersWithPushEndpointRejected)} tone="rose" />
                 <MetricCard label={reportTs("internalAnalytics.vapidFailure")} value={formatCount(notificationReportSummary.usersWithVapidFailure)} tone="amber" />
                 <MetricCard label={reportTs("internalAnalytics.refreshDueNow")} value={formatCount(notificationReportSummary.usersWithRefreshDue)} tone="slate" />
-                <MetricCard label={reportTs("internalAnalytics.activeSubscriptions")} value={formatCount(notificationReportSummary.usersWithActiveSubscriptions)} tone="slate" />
+                <MetricCard label="Web push accounts" value={formatCount(notificationReportSummary.usersWithActiveSubscriptions)} tone="slate" />
+                {notificationReportSummary.usersWithNativePush !== undefined ? (
+                  <>
+                    <MetricCard label="App push accounts (iOS/Android)" value={formatCount(notificationReportSummary.usersWithNativePush)} tone="slate" />
+                    <MetricCard label="Reachable accounts (any channel)" value={formatCount(notificationReportSummary.usersReachable ?? 0)} tone="teal" />
+                  </>
+                ) : null}
               </div>
 
               <div className="mt-5 overflow-x-auto">
@@ -2736,7 +2796,10 @@ export default function AnalyticsDashboard() {
                         </td>
                         <td className="py-3 pr-3 text-slate-700">
                           <div className="space-y-1">
-                            <div>{formatCount(row.activeSubscriptionCount)}</div>
+                            <div>
+                              {formatCount(row.activeSubscriptionCount)} web
+                              {row.activeNativeDeviceCount ? ` · ${formatCount(row.activeNativeDeviceCount)} app` : ""}
+                            </div>
                             <div className="text-[11px] text-slate-500">
                               {formatNotificationDeliveryStrategy(row.deliveryStrategy, reportTs)} · {formatNotificationTimezoneMode(row.timezoneMode, reportTs)} · {row.preferredTimezone ?? reportTs("internalAnalytics.utc")}
                             </div>
@@ -2979,7 +3042,7 @@ export default function AnalyticsDashboard() {
               </summary>
               <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-6" aria-label="Trend segment filters">
                 <select aria-label="Identity segment" value={segments.identity} onChange={(event) => setSegments((current) => ({ ...current, identity: event.target.value as TrendSegments["identity"] }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">All identities</option><option value="signed_in">Signed in</option><option value="anonymous">Anonymous</option></select>
-                {(["device", "country", "acquisition"] as const).map((dimension) => <select key={dimension} aria-label={`${dimension} segment`} value={segments[dimension]} onChange={(event) => setSegments((current) => ({ ...current, [dimension]: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">All {dimension}</option>{audienceRows.filter((row) => row.dimension === dimension).map((row) => <option key={row.value} value={row.value}>{formatLabel(row.value)}</option>)}</select>)}
+                {(["device", "country", "acquisition"] as const).map((dimension) => <select key={dimension} aria-label={`${dimension} segment`} value={segments[dimension]} onChange={(event) => setSegments((current) => ({ ...current, [dimension]: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">All {dimension}</option>{audienceRows.filter((row) => row.dimension === dimension).map((row) => <option key={row.value} value={row.value}>{formatSegmentValue(dimension, row.value)}</option>)}</select>)}
                 <select aria-label="Language segment" value={segments.language} onChange={(event) => setSegments((current) => ({ ...current, language: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">All languages</option>{languageRows.map((row) => <option key={row.language} value={row.language}>{row.language?.toUpperCase()}</option>)}</select>
                 <button type="button" disabled={loading || !lastSuccessfulSecret} onClick={() => void loadAnalytics(undefined, appliedRange, lastSuccessfulSecret)} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">Apply segments</button>
               </div>
@@ -3125,7 +3188,7 @@ export default function AnalyticsDashboard() {
                 </div>
               ))}
               {funnelRows.length === 0 ? <p className="text-sm text-slate-500">No funnel data yet.</p> : null}
-              {funnelRows.length > 0 && (funnelRows[0]?.unique_people ?? 0) < MIN_SAMPLE_FOR_INSIGHT ? <p className="text-xs text-slate-500">First-run entrants are identified from analytics schema v3 onward; earlier app opens did not record first-run state, so this funnel fills in as new visitors arrive.</p> : null}
+              {funnelRows.length > 0 && (funnelRows[0]?.unique_people ?? 0) < MIN_SAMPLE_FOR_INSIGHT ? <p className="text-xs text-slate-500">First-time visitors are only recognised from {FIRST_RUN_TRACKING_SINCE}. Earlier app versions marked every visitor as returning, so journeys before then cannot be rebuilt and this funnel fills in as new people arrive.</p> : null}
             </div>
           </article>
         </section>
@@ -3144,7 +3207,7 @@ export default function AnalyticsDashboard() {
               <article key={row.feature} className="rounded-xl border border-slate-100 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium text-slate-800">{formatLabel(row.feature)}</p>
-                  <p className="text-sm text-slate-600">{activePeople > 0 ? Math.round((row.unique_people / activePeople) * 100) : 0}% reach</p>
+                  <p className="text-sm text-slate-600">{formatShare(row.unique_people, activePeople)} reach</p>
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   {formatCount(row.unique_people)} people · {formatCount(row.actions)} actions
@@ -3184,8 +3247,10 @@ export default function AnalyticsDashboard() {
               </div>
               <div className="rounded-xl border border-slate-200 p-3">
                 <p className="text-xs uppercase tracking-wide text-slate-500">Languages observed</p>
-                <p className="mt-1 text-xl font-semibold">{formatCount(languageRows.length)}</p>
-                <p className="mt-1 text-xs text-slate-500">{languageRows.slice(0, 4).map((row) => row.language?.toUpperCase()).filter(Boolean).join(" · ") || "No data yet"}</p>
+                <p className="mt-1 text-xl font-semibold">{formatCount(knownLanguageRows.length)}</p>
+                <p className="mt-1 text-xs text-slate-500" title={knownLanguageRows.map((row) => `${formatLanguageName(row.language ?? "")}: ${formatPeople(row.unique_people)}`).join("\n")}>
+                  {knownLanguageRows.length > 0 ? `${knownLanguageRows.slice(0, 4).map((row) => formatLanguageName(row.language ?? "")).join(" · ")}${knownLanguageRows.length > 4 ? ` +${knownLanguageRows.length - 4} more` : ""}` : "No data yet"}
+                </p>
               </div>
             </div>
             <div className="mt-3 space-y-2">
@@ -3203,17 +3268,16 @@ export default function AnalyticsDashboard() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">Weekly Retention</h2>
-                <p className="text-sm text-slate-600">Signup cohorts and 7-day retention for the selected range.</p>
+                <h2 className="text-lg font-semibold">New accounts: 7-day return</h2>
+                <p className="text-sm text-slate-600">Accounts that came back 7–13 days after signing up, by signup week. Grey rows have fewer than {MIN_SAMPLE_FOR_INSIGHT} accounts.</p>
               </div>
-              <p className="text-xs text-slate-500">Selected weekly cohorts</p>
             </div>
 
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[26rem] text-left text-sm">
                 <thead className="text-slate-500">
                   <tr>
-                    <th className="pb-2 pr-3 font-medium">Cohort Week</th>
+                    <th className="pb-2 pr-3 font-medium">Signed up</th>
                     <th className="pb-2 pr-3 font-medium">Signups</th>
                     <th className="pb-2 pr-3 font-medium">Retained 7d</th>
                     <th className="pb-2 font-medium">Retention</th>
@@ -3221,8 +3285,8 @@ export default function AnalyticsDashboard() {
                 </thead>
                 <tbody>
                   {weeklyCohorts.map((row) => (
-                    <tr key={row.cohort} className="border-t border-slate-100">
-                      <td className="py-2 pr-3 font-mono text-xs text-slate-700">{row.cohort.slice(0, 10)}</td>
+                    <tr key={row.cohort} className={`border-t border-slate-100 ${row.signups < MIN_SAMPLE_FOR_INSIGHT ? "text-slate-400" : ""}`} title={row.signups < MIN_SAMPLE_FOR_INSIGHT ? "Small cohort: treat the rate as a signal, not a conclusion" : undefined}>
+                      <td className="py-2 pr-3 whitespace-nowrap">{formatCohortDate(row.cohort, "week")}</td>
                       <td className="py-2 pr-3">{formatCount(row.signups)}</td>
                       <td className="py-2 pr-3">{formatCount(row.retained)}</td>
                       <td className="py-2">
@@ -3236,6 +3300,19 @@ export default function AnalyticsDashboard() {
                     </tr>
                   ))}
                 </tbody>
+                {weeklyCohorts.length > 1 ? (() => {
+                  const total = pooledCohortRetention(weeklyCohorts);
+                  return total ? (
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-200 font-semibold text-slate-900">
+                        <td className="py-2 pr-3">All cohorts</td>
+                        <td className="py-2 pr-3">{formatCount(total.signups)}</td>
+                        <td className="py-2 pr-3">{formatCount(total.retained)}</td>
+                        <td className="py-2">{total.rate_pct}%</td>
+                      </tr>
+                    </tfoot>
+                  ) : null;
+                })() : null}
               </table>
               {weeklyCohorts.length === 0 ? <p className="mt-2 text-sm text-slate-500">No weekly cohort data yet.</p> : null}
             </div>
@@ -3244,17 +3321,16 @@ export default function AnalyticsDashboard() {
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">Monthly Cohorts</h2>
-                <p className="text-sm text-slate-600">Signup cohorts with 30-day retention for the selected range.</p>
+                <h2 className="text-lg font-semibold">New accounts: 30-day return</h2>
+                <p className="text-sm text-slate-600">Accounts that came back 30–36 days after signing up, by signup month. Only signups whose window has fully passed are counted.</p>
               </div>
-              <p className="text-xs text-slate-500">Selected monthly cohort breakdown</p>
             </div>
 
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[26rem] text-left text-sm">
                 <thead className="text-slate-500">
                   <tr>
-                    <th className="pb-2 pr-3 font-medium">Cohort Month</th>
+                    <th className="pb-2 pr-3 font-medium">Signed up</th>
                     <th className="pb-2 pr-3 font-medium">Signups</th>
                     <th className="pb-2 pr-3 font-medium">Retained 30d</th>
                     <th className="pb-2 font-medium">Retention</th>
@@ -3262,8 +3338,8 @@ export default function AnalyticsDashboard() {
                 </thead>
                 <tbody>
                   {monthlyCohorts.map((row) => (
-                    <tr key={row.cohort} className="border-t border-slate-100">
-                      <td className="py-2 pr-3 font-mono text-xs text-slate-700">{row.cohort.slice(0, 10)}</td>
+                    <tr key={row.cohort} className={`border-t border-slate-100 ${row.signups < MIN_SAMPLE_FOR_INSIGHT ? "text-slate-400" : ""}`} title={row.signups < MIN_SAMPLE_FOR_INSIGHT ? "Small cohort: treat the rate as a signal, not a conclusion" : undefined}>
+                      <td className="py-2 pr-3 whitespace-nowrap">{formatCohortDate(row.cohort, "month")}</td>
                       <td className="py-2 pr-3">{formatCount(row.signups)}</td>
                       <td className="py-2 pr-3">{formatCount(row.retained)}</td>
                       <td className="py-2">
@@ -3277,6 +3353,19 @@ export default function AnalyticsDashboard() {
                     </tr>
                   ))}
                 </tbody>
+                {monthlyCohorts.length > 1 ? (() => {
+                  const total = pooledCohortRetention(monthlyCohorts);
+                  return total ? (
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-200 font-semibold text-slate-900">
+                        <td className="py-2 pr-3">All cohorts</td>
+                        <td className="py-2 pr-3">{formatCount(total.signups)}</td>
+                        <td className="py-2 pr-3">{formatCount(total.retained)}</td>
+                        <td className="py-2">{total.rate_pct}%</td>
+                      </tr>
+                    </tfoot>
+                  ) : null;
+                })() : null}
               </table>
               {monthlyCohorts.length === 0 ? <p className="mt-2 text-sm text-slate-500">No monthly cohort data yet.</p> : null}
             </div>

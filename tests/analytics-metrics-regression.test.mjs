@@ -237,3 +237,10 @@ test("habit metrics use complete days, mature cohorts and first-ever visits", ()
   assert.match(dashboard, /How to read this dashboard/);
   assert.match(dashboard, /It never means zero\./);
 });
+
+test("push reach counts native app devices, not only web push subscriptions", () => {
+  assert.match(notificationReport, /native_devices AS \([\s\S]*?FROM native_push_devices/);
+  assert.match(notificationReport, /usersReachable \+= countIf\(row\.activeSubscriptionCount > 0 \|\| row\.activeNativeDeviceCount > 0\)/);
+  assert.match(notificationReport, /const \w+ = !hasActiveSubscription && !hasNativeDevice\s+\? \("no active subscription"/);
+  assert.match(dashboard, /notificationReportSummary\.usersReachable \?\? notificationReportSummary\.usersWithActiveSubscriptions/);
+});

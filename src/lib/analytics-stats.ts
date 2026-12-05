@@ -246,3 +246,23 @@ export function summarizeRetentionGrid(rows: RetentionGridRow[], maxOffset = 8) 
   }
   return { cohorts, curve };
 }
+
+/**
+ * People-weighted retention across every mature cohort. A single tiny cohort (e.g. 1 of 1) must never
+ * headline a retention rate, so the dashboard pools all cohorts that have completed their window.
+ */
+export function pooledCohortRetention(rows: Array<{ signups: number; retained: number }>) {
+  const withSignups = rows.filter((row) => row.signups > 0);
+  const signups = withSignups.reduce((sum, row) => sum + row.signups, 0);
+  if (signups === 0) return null;
+  const retained = withSignups.reduce((sum, row) => sum + Math.min(row.retained, row.signups), 0);
+  return { signups, retained, cohorts: withSignups.length, rate_pct: Math.round((retained / signups) * 1000) / 10 };
+}
+
+/** Share of a population as a readable percent: never rounds a non-zero share down to "0%". */
+export function formatShare(part: number, whole: number) {
+  if (!(whole > 0) || part <= 0) return "0%";
+  const pct = (part / whole) * 100;
+  if (pct < 1) return "<1%";
+  return pct < 10 ? `${Math.round(pct * 10) / 10}%` : `${Math.round(pct)}%`;
+}
