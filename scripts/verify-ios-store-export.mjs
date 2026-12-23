@@ -30,14 +30,19 @@ try {
   const signature = command("codesign", ["-dv", "--verbose=4", appPath]);
   const entitlements = command("codesign", ["-d", "--entitlements", ":-", appPath]);
   const info = readFileSync(path.join(appPath, "Info.plist"));
+  const project = readFileSync(new URL("../ios/App/App.xcodeproj/project.pbxproj", import.meta.url), "utf8");
+  const expectedVersion = project.match(/MARKETING_VERSION = ([^;]+);/)?.[1]?.trim();
+  const expectedBuild = project.match(/CURRENT_PROJECT_VERSION = (\d+);/)?.[1]?.trim();
 
   if (!signature.includes("Authority=Apple Distribution:")) throw new Error("IPA is not Apple Distribution signed");
   if (!signature.includes("Identifier=com.tobi.aletheia.app")) throw new Error("IPA bundle identifier is incorrect");
   if (!entitlements.match(/<key>aps-environment<\/key>\s*<string>production<\/string>/)) throw new Error("IPA does not use production push entitlements");
   if (!entitlements.match(/<key>get-task-allow<\/key>\s*<false\s*\/>/)) throw new Error("IPA unexpectedly permits debugging");
-  if (!info.includes(Buffer.from("1.1.1")) || !info.includes(Buffer.from("10022"))) throw new Error("IPA version is not 1.1.1 (10022)");
-
-  console.log("Verified App Store IPA: Apple Distribution, production push, debugging disabled, version 1.1.1 (10022).");
+  if (!expectedVersion || !expectedBuild) throw new Error("Could not read the iOS version from the Xcode project");
+  if (!info.includes(Buffer.from(expectedVersion)) || !info.includes(Buffer.from(expectedBuild))) {
+    throw new Error(`IPA version is not ${expectedVersion} (${expectedBuild})`);
+  }
+  console.log(`Verified App Store IPA: Apple Distribution, production push, debugging disabled, version ${expectedVersion} (${expectedBuild}).`);
 } finally {
   rmSync(extractionRoot, { recursive: true, force: true });
 }
