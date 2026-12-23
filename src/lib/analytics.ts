@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { dbPoolMax, many as dbMany, run } from "@/lib/db";
 import { coalesceInFlight, createConcurrencyLimiter } from "@/lib/concurrency-limit";
 import { getNotificationHealthSnapshot, getVapidKeyPairStatus } from "@/lib/notifications";
+import { boundedSeriesRange } from "@/lib/analytics-stats";
 
 // One dashboard load fans out ~50 reporting queries. Admitting them all at once queued them inside
 // pg-pool, where waiting counts toward connectionTimeoutMillis, so overlapping loads failed with
@@ -41,19 +42,31 @@ const ALLOWED_EVENTS = new Set([
   "auth_email_register_success",
   "auth_google_success",
   "auth_apple_success",
+  "auth_password_reset_requested",
+  "auth_password_reset_completed",
   "auth_logout",
   "bible_translation_changed",
+  "biometric_reenable_card_dismissed",
+  "biometric_reenable_card_enable",
   "chat_question_sent",
   "question_asked",
   "counsel_contact_added_local",
   "counsel_contact_created",
+  "counsel_contact_removed",
   "counsel_summary_created",
+  "counsel_summary_next_action",
   "counsel_decision_shared",
   "counsel_decisions_bulk_shared",
   "challenge_circle_created",
   "challenge_circle_joined",
+  "challenge_circle_declined",
+  "challenge_circle_updated",
   "challenge_circle_nudged",
   "challenge_day_marked_complete",
+  "challenge_day_postcard_shared",
+  "challenge_day_shared",
+  "challenge_shared",
+  "challenge_started",
   "decision_created_local",
   "decision_created",
   "decision_revisited",
@@ -61,6 +74,7 @@ const ALLOWED_EVENTS = new Set([
   "disclosure_section_toggled",
   "error_seen",
   "feature_destination_opened",
+  "focus_intentions_updated",
   "gratitude_entry_created",
   "gratitude_entry_deleted",
   "gratitude_postcard_shared",
@@ -71,23 +85,30 @@ const ALLOWED_EVENTS = new Set([
   "issue_reported",
   "journal_entry_created_local",
   "journal_entry_created",
+  "journal_reflection_added",
   "language_changed",
   "listen_preview_processed",
   "listen_recognition_completed",
   "listen_recognition_failed",
   "listen_help_used",
+  "mode_auto_fit_toggled",
   "milestone_celebration_shown",
   "milestone_celebration_triggered",
   "notification_disabled",
   "notification_daily_checked",
   "notification_enabled",
   "notification_enable_failed",
+  "notification_foreground_discarded",
+  "notification_foreground_received",
+  "notification_reenable_card_dismissed",
+  "notification_reenable_card_enable",
   "notification_self_healed",
   "notification_self_heal_failed",
   "notification_clicked",
   "notification_timing_updated",
   "notification_test_sent",
   "gate_hit_notifications",
+  "home_section_changed",
   "onboarding_completed",
   "guided_journey_presented",
   "guided_journey_dismissed",
@@ -98,7 +119,9 @@ const ALLOWED_EVENTS = new Set([
   "rule_created",
   "rule_created_local",
   "scripture_opened",
+  "scripture_memory_saved",
   "share_started",
+  "support_mission_clicked",
   "theme_changed",
   "today_card_carried",
   "wisdom_mode_selected",
@@ -112,6 +135,7 @@ const ALLOWED_EVENTS = new Set([
   "wisdom_intelligence_completed",
   "wisdom_quality_gate_failed",
   "wisdom_routing_fallback",
+  "wisdom_postcard_shared",
 ]);
 
 type AnalyticsMetadata = Record<string, string | number | boolean | null>;
@@ -133,7 +157,7 @@ type NotificationHealthSummary = {
   vapidSubjectConfigured: boolean;
   vapidPublicKeyConfigured: boolean;
   vapidReason: string;
-  recommendedAction: "fix_vapid" | "check_cron" | "subscribe" | "resubscribe_or_send_test" | "none";
+  recommendedAction: "fix_vapid" | "check_cron" | "subscribe" | "none";
 };
 
 type AnalyticsPeriod = "daily" | "weekly" | "monthly" | "yearly";
@@ -215,7 +239,7 @@ type AnalyticsDateRange = {
 };
 
 const AUTOMATION_USER_AGENT_PATTERN =
-  "headlesschrome|lighthouse|bot|spider|crawler|curl|wget|python-requests|uptime|monitor|playwright|puppeteer|selenium|playstore-google|googleother|google-inspectiontool|facebookexternalhit|google-read-aloud|^google$";
+  "headlesschrome|lighthouse|bot|spider|crawler|curl|wget|python-requests|uptime|monitor|playwright|puppeteer|selenium|playstore-google|googleother|google-inspectiontool|facebookexternalhit|google-read-aloud|^google$|sdk_gphone|emulator|generic_x86|android sdk built";
 const TEST_SOURCE_PATTERN = "test|qa|e2e|automation|playwright|cypress|loadtest|stress";
 
 const TIME_SERIES_CONFIG: Record<AnalyticsPeriod, { unit: "day" | "week" | "month" | "year"; points: number }> = {
@@ -230,19 +254,30 @@ const TIME_SERIES_CONFIG: Record<AnalyticsPeriod, { unit: "day" | "week" | "mont
 // The map is loaded once per summary and inlined so every query shares one identity snapshot.
 async function loadIdentityMap() {
   const rows = await many<{ anon_id: string; user_id: string }>(
-    `SELECT DISTINCT ON (anon_id) anon_id, user_id
+    `WITH unambiguous_devices AS (
+       SELECT anon_id
+       FROM analytics_events
+       WHERE anon_id IS NOT NULL AND user_id IS NOT NULL
+       GROUP BY anon_id
+       HAVING COUNT(DISTINCT user_id) = 1
+     )
+     SELECT DISTINCT ON (analytics_events.anon_id)
+            analytics_events.anon_id,
+            analytics_events.user_id
      FROM analytics_events
-     WHERE anon_id IS NOT NULL AND user_id IS NOT NULL
-     ORDER BY anon_id, created_at DESC`
+     JOIN unambiguous_devices ON unambiguous_devices.anon_id = analytics_events.anon_id
+     WHERE analytics_events.user_id IS NOT NULL
+     ORDER BY analytics_events.anon_id, analytics_events.created_at DESC`
   );
   return Object.fromEntries(rows.map((row) => [row.anon_id, row.user_id]));
 }
 
 // Shared audience classifiers over an app-open row exposing metadata, source, and user_agent ('' when null).
 const RUNTIME_SQL = `COALESCE(NULLIF(metadata->>'runtime', ''), CASE WHEN metadata->>'standalone' = 'true' THEN 'pwa' ELSE 'unknown' END)`;
-// Native app shells send a CFNetwork/okhttp-style user agent with no device hint, so earlier events
-// stored os_family 'other' and device_class 'desktop'. Correct those at read time from the runtime.
-const NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL = `metadata->>'runtime' IN ('ios_app', 'android_app') AND user_agent !~* 'iphone|ipod|ipad|android|mobile|tablet'`;
+// Native HTTP clients send a CFNetwork/Dalvik/okhttp-style user agent with no browser or device
+// hint (not even Mozilla/), so earlier events stored os_family 'other' and device_class
+// 'desktop'/'tablet'. Correct those at read time from the runtime.
+const NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL = `metadata->>'runtime' IN ('ios_app', 'android_app') AND user_agent !~* 'mozilla|iphone|ipod|ipad|mobile|tablet|kindle|silk'`;
 const DEVICE_CLASS_SQL = `CASE WHEN ${NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL} THEN 'unknown' ELSE COALESCE(NULLIF(metadata->>'device_class', ''), CASE
            WHEN user_agent ~* 'ipad|tablet|kindle|silk' OR (user_agent ~* 'android' AND user_agent !~* 'mobile') THEN 'tablet'
            WHEN user_agent ~* 'iphone|ipod|android|mobile' THEN 'mobile'
@@ -258,7 +293,7 @@ const OS_FAMILY_SQL = `CASE metadata->>'runtime' WHEN 'ios_app' THEN 'ios' WHEN 
 const COUNTRY_SQL = `COALESCE(NULLIF(metadata->>'geo_country', ''), 'unknown')`;
 const COUNTRY_INFERRED_SQL = `(NULLIF(metadata->>'geo_country', '') IS NOT NULL AND metadata->>'geo_source' = 'time_zone')`;
 const ACQUISITION_SQL = `COALESCE(NULLIF(source, ''), 'direct')`;
-const ACTIVATION_EVENTS_SQL = `'question_asked', 'chat_question_sent', 'decision_created', 'journal_entry_created', 'gratitude_entry_created', 'scripture_opened'`;
+const ACTIVATION_EVENTS_SQL = `'question_asked', 'chat_question_sent', 'decision_created', 'decision_created_local', 'journal_entry_created', 'journal_entry_created_local', 'gratitude_entry_created', 'scripture_opened'`;
 
 export function buildSegmentPerformanceQuery(resolvedEvents: string, dateFilter: string, trafficFilter: string) {
   return `WITH range_events AS MATERIALIZED (
@@ -413,6 +448,7 @@ const CORE_FEATURE_MAP = [
 ] as const;
 
 export type AnalyticsEventInput = {
+  eventId?: string | null;
   userId?: string | null;
   anonId?: string | null;
   sessionId?: string | null;
@@ -477,11 +513,16 @@ function buildTimeSeriesBounds(unit: "day" | "week" | "month" | "year", range: A
   };
 }
 
+export function analyticsSeriesRange(period: AnalyticsPeriod, range: AnalyticsDateRange): AnalyticsDateRange {
+  return boundedSeriesRange(period, range);
+}
+
 export function buildUsageTrendQuery(
   period: AnalyticsPeriod,
   range: AnalyticsDateRange,
   trafficFilter: string,
-  resolvedEvents: string
+  resolvedEvents: string,
+  usersFilter = "TRUE"
 ) {
   const { unit } = TIME_SERIES_CONFIG[period];
   const { start, end, step } = buildTimeSeriesBounds(unit, range);
@@ -516,7 +557,8 @@ export function buildUsageTrendQuery(
       SELECT date_trunc('${unit}', created_at) AS bucket_start,
              COUNT(*)::int AS new_users
       FROM users
-      WHERE created_at::date >= ${sqlDateLiteral(range.startDate)}::date
+      WHERE ${usersFilter}
+        AND created_at::date >= ${sqlDateLiteral(range.startDate)}::date
         AND created_at::date <= ${sqlDateLiteral(range.endDate)}::date
       GROUP BY 1
     )
@@ -526,9 +568,14 @@ export function buildUsageTrendQuery(
            COALESCE(activity.unique_people, 0)::int AS unique_people,
            COALESCE(activity.new_people, 0)::int AS new_people,
            COALESCE(signups.new_users, 0)::int AS new_users,
-           -- Accounts existing at the end of each bucket: pre-range baseline plus in-range signups so far.
-           ((SELECT COUNT(*) FROM users WHERE created_at::date < ${sqlDateLiteral(range.startDate)}::date)
-             + SUM(COALESCE(signups.new_users, 0)) OVER (ORDER BY buckets.bucket_start ASC))::int AS total_users
+           -- Accounts existing at the end of each bucket (capped at the selected range end).
+           -- Counting from the bucket boundary also keeps the first partial bucket correct.
+           (SELECT COUNT(*)::int FROM users
+             WHERE ${usersFilter}
+               AND users.created_at::date < LEAST(
+                 (buckets.bucket_start + ${step})::date,
+                 ${sqlDateLiteral(range.endDate)}::date + 1
+               )) AS total_users
     FROM buckets
     LEFT JOIN activity ON activity.bucket_start = buckets.bucket_start
     LEFT JOIN signups ON signups.bucket_start = buckets.bucket_start
@@ -599,17 +646,92 @@ export function deriveTrafficLabel(input: {
   } as const;
 }
 
-function trafficFilterWhere(includeAutomation: boolean, alias = "analytics_events") {
+function parseAnalyticsCsvEnv(name: string) {
+  return (process.env[name] ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+export function isInternalAnalyticsUser(user: { id?: string | null; email?: string | null } | null | undefined) {
+  if (!user) return false;
+  const userIds = new Set(parseAnalyticsCsvEnv("ANALYTICS_INTERNAL_USER_IDS"));
+  const emails = new Set(parseAnalyticsCsvEnv("ANALYTICS_INTERNAL_EMAILS").map((email) => email.toLowerCase()));
+  return Boolean(
+    (user.id && userIds.has(user.id)) ||
+    (user.email && emails.has(user.email.trim().toLowerCase()))
+  );
+}
+
+type InternalAnalyticsExclusions = {
+  userIds: string[];
+  /** Devices unambiguously linked to an internal account; their signed-out activity is internal too. */
+  anonIds: string[];
+};
+
+async function loadInternalAnalyticsExclusions(): Promise<InternalAnalyticsExclusions> {
+  const ids = new Set(parseAnalyticsCsvEnv("ANALYTICS_INTERNAL_USER_IDS"));
+  const emails = parseAnalyticsCsvEnv("ANALYTICS_INTERNAL_EMAILS").map((email) => email.toLowerCase());
+  if (emails.length > 0) {
+    const placeholders = emails.map(() => "?").join(", ");
+    const rows = await many<{ id: string }>(
+      `SELECT id FROM users WHERE lower(email) IN (${placeholders})`,
+      ...emails
+    );
+    for (const row of rows) ids.add(row.id);
+  }
+  const userIds = [...ids].filter(Boolean);
+  if (userIds.length === 0) return { userIds: [], anonIds: [] };
+  const placeholders = userIds.map(() => "?").join(", ");
+  const anonRows = await many<{ anon_id: string }>(
+    `SELECT anon_id
+     FROM analytics_events
+     WHERE anon_id IS NOT NULL AND user_id IS NOT NULL
+     GROUP BY anon_id
+     HAVING COUNT(DISTINCT user_id) = 1 AND BOOL_AND(user_id IN (${placeholders}))`,
+    ...userIds
+  );
+  return { userIds, anonIds: anonRows.map((row) => row.anon_id) };
+}
+
+function sqlTextList(values: string[]) {
+  return values.map(sqlTextLiteral).join(", ");
+}
+
+function internalExclusionsWhere(alias: string, exclusions: InternalAnalyticsExclusions) {
+  const clauses: string[] = [];
+  if (exclusions.userIds.length > 0) {
+    clauses.push(`COALESCE(${alias}.user_id, '') NOT IN (${sqlTextList(exclusions.userIds)})`);
+  }
+  if (exclusions.anonIds.length > 0) {
+    clauses.push(`COALESCE(${alias}.anon_id, '') NOT IN (${sqlTextList(exclusions.anonIds)})`);
+  }
+  return clauses.join(" AND ");
+}
+
+function usersNotInternalWhere(alias: string, exclusions: InternalAnalyticsExclusions) {
+  return exclusions.userIds.length > 0
+    ? `COALESCE(${alias}.id, '') NOT IN (${sqlTextList(exclusions.userIds)})`
+    : "TRUE";
+}
+
+function trafficFilterWhere(
+  includeAutomation: boolean,
+  alias = "analytics_events",
+  exclusions?: InternalAnalyticsExclusions
+) {
   if (includeAutomation) {
     return "TRUE";
   }
 
+  const internalFilter = exclusions ? internalExclusionsWhere(alias, exclusions) : "";
   return `
-    COALESCE(${alias}.metadata->>'traffic_source', '') NOT IN ('automation', 'test')
+    COALESCE(${alias}.metadata->>'traffic_source', '') NOT IN ('automation', 'test', 'internal')
     AND COALESCE(${alias}.metadata->>'traffic_environment', 'production') = 'production'
     AND COALESCE(${alias}.user_agent, '') !~* '${AUTOMATION_USER_AGENT_PATTERN}'
     AND COALESCE(${alias}.source, '') !~* '${TEST_SOURCE_PATTERN}'
     AND COALESCE(${alias}.source, '') <> 'cron'
+    ${internalFilter ? `AND ${internalFilter}` : ""}
   `;
 }
 
@@ -625,13 +747,23 @@ function sqlTextLiteral(value: string) {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+// Qualify the shared audience SQL snippets so segment filters use the exact same classifiers as
+// the breakdowns they filter (they refer to metadata, user_agent and source unqualified).
+function qualifyAnalyticsSql(sql: string, alias: string) {
+  if (!alias) return sql;
+  return sql.replace(/(?<![.\w])(metadata|user_agent|source)(?![.\w])/g, `${alias}.$1`);
+}
+
 function segmentFilterWhere(segments: AnalyticsSegments = {}, alias = "analytics_events") {
   const filters: string[] = [];
-  if (segments.identity === "signed_in") filters.push(`${alias}.user_id IS NOT NULL`);
-  if (segments.identity === "anonymous") filters.push(`${alias}.user_id IS NULL AND ${alias}.anon_id IS NOT NULL`);
-  if (segments.device) filters.push(`COALESCE(${alias}.metadata->>'device_class', 'unknown') = ${sqlTextLiteral(segments.device)}`);
-  if (segments.country) filters.push(`COALESCE(${alias}.metadata->>'geo_country', 'unknown') = ${sqlTextLiteral(segments.country)}`);
-  if (segments.acquisition) filters.push(`COALESCE(${alias}.source, 'direct') = ${sqlTextLiteral(segments.acquisition)}`);
+  // Trend queries run over buildResolvedEventsSql(), so identity filters must use the same
+  // stitched account identity as the headline metrics. Raw user_id would split one person merely
+  // because some of their activity happened before sign-in.
+  if (segments.identity === "signed_in") filters.push(`${alias}.account_id IS NOT NULL`);
+  if (segments.identity === "anonymous") filters.push(`${alias}.account_id IS NULL AND ${alias}.anon_id IS NOT NULL`);
+  if (segments.device) filters.push(`${qualifyAnalyticsSql(DEVICE_CLASS_SQL, alias)} = ${sqlTextLiteral(segments.device)}`);
+  if (segments.country) filters.push(`${qualifyAnalyticsSql(COUNTRY_SQL, alias)} = ${sqlTextLiteral(segments.country)}`);
+  if (segments.acquisition) filters.push(`${qualifyAnalyticsSql(ACQUISITION_SQL, alias)} = ${sqlTextLiteral(segments.acquisition)}`);
   if (segments.language) filters.push(`COALESCE(${alias}.metadata->>'language', 'unknown') = ${sqlTextLiteral(segments.language)}`);
   return filters.length ? filters.join(" AND ") : "TRUE";
 }
@@ -645,8 +777,9 @@ export async function trackEvent(input: AnalyticsEventInput) {
   await run(
     `INSERT INTO analytics_events (
       id, user_id, anon_id, session_id, event_name, path, referrer, source, metadata, user_agent, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    crypto.randomUUID(),
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO NOTHING`,
+    input.eventId ?? crypto.randomUUID(),
     input.userId ?? null,
     trimField(input.anonId, 120),
     trimField(input.sessionId, 120),
@@ -673,16 +806,33 @@ export async function trackServerEvent(input: Omit<AnalyticsEventInput, "userAge
 
 type AnalyticsSummaryOptions = { includeAutomation?: boolean; startDate?: string; endDate?: string; segments?: AnalyticsSegments };
 
-// Overlapping refreshes (auto-refresh, several open tabs) of the same view share one computation.
+function analyticsSummaryKey(options: AnalyticsSummaryOptions = {}) {
+  return JSON.stringify([
+    options.includeAutomation ?? false,
+    options.startDate ?? null,
+    options.endDate ?? null,
+    Object.entries(options.segments ?? {}).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+}
+
+const analyticsSummaryCache = new Map<string, { expiresAt: number; value: Awaited<ReturnType<typeof computeAnalyticsSummary>> }>();
+const analyticsSummaryCacheTtlMs = Math.max(5_000, Number(process.env.ANALYTICS_SUMMARY_CACHE_MS ?? 60_000));
+
+// Overlapping refreshes share one computation, and identical dashboard views reuse the recent
+// result briefly. This prevents every open admin tab from repeating ~50 reporting queries while
+// keeping the internal dashboard near-real-time.
 export const analyticsSummary = coalesceInFlight(
-  (options: AnalyticsSummaryOptions = {}) =>
-    JSON.stringify([
-      options.includeAutomation ?? false,
-      options.startDate ?? null,
-      options.endDate ?? null,
-      Object.entries(options.segments ?? {}).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)),
-    ]),
-  (options: AnalyticsSummaryOptions = {}) => computeAnalyticsSummary(options)
+  analyticsSummaryKey,
+  async (options: AnalyticsSummaryOptions = {}) => {
+    const key = analyticsSummaryKey(options);
+    const cached = analyticsSummaryCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    if (cached) analyticsSummaryCache.delete(key);
+    const value = await computeAnalyticsSummary(options);
+    analyticsSummaryCache.set(key, { expiresAt: Date.now() + analyticsSummaryCacheTtlMs, value });
+    if (analyticsSummaryCache.size > 20) analyticsSummaryCache.delete(analyticsSummaryCache.keys().next().value!);
+    return value;
+  }
 );
 
 async function computeAnalyticsSummary(
@@ -703,17 +853,28 @@ async function computeAnalyticsSummary(
     const earliestDate = earliestRows[0]?.earliest_date;
     if (earliestDate) dateRange = { ...requestedDateRange, startDate: earliestDate.slice(0, 10) };
   }
-  const resolvedEvents = buildResolvedEventsSql(await loadIdentityMap());
+  const [identityMap, internalExclusions] = await Promise.all([
+    loadIdentityMap(),
+    loadInternalAnalyticsExclusions(),
+  ]);
+  const resolvedEvents = buildResolvedEventsSql(identityMap);
   const startDateSql = sqlDateLiteral(dateRange.startDate);
   const endDateSql = sqlDateLiteral(dateRange.endDate);
+  const recent30StartSql = `GREATEST(${startDateSql}::date, ${endDateSql}::date - interval '29 days')`;
+  const recent14StartSql = `GREATEST(${startDateSql}::date, ${endDateSql}::date - interval '13 days')`;
   const selectedDateFilter = `created_at::date >= ${startDateSql}::date AND created_at::date <= ${endDateSql}::date`;
-  const trafficFilter = trafficFilterWhere(includeAutomation, "analytics_events");
+  const trafficFilter = trafficFilterWhere(includeAutomation, "analytics_events", internalExclusions);
+  const conversionsTrafficFilter = trafficFilterWhere(includeAutomation, "conversions", internalExclusions);
+  const usersFilter = usersNotInternalWhere("users", internalExclusions);
+  const sessionUsersFilter = internalExclusions.userIds.length > 0
+    ? `COALESCE(user_id, '') NOT IN (${sqlTextList(internalExclusions.userIds)})`
+    : "TRUE";
   const trendFilter = `${trafficFilter} AND ${segmentFilterWhere(options.segments, "analytics_events")}`;
   const usageTrendPromises = (Object.keys(TIME_SERIES_CONFIG) as AnalyticsPeriod[]).map((period) =>
-    many<TimeSeriesRow>(buildUsageTrendQuery(period, dateRange, trendFilter, resolvedEvents))
+    many<TimeSeriesRow>(buildUsageTrendQuery(period, analyticsSeriesRange(period, dateRange), trendFilter, resolvedEvents, usersFilter))
   );
   const featureTrendPromises = (Object.keys(TIME_SERIES_CONFIG) as AnalyticsPeriod[]).map((period) =>
-    many<FeatureTrendRow>(buildFeatureTrendQuery(period, dateRange, trendFilter, resolvedEvents))
+    many<FeatureTrendRow>(buildFeatureTrendQuery(period, analyticsSeriesRange(period, dateRange), trendFilter, resolvedEvents))
   );
 
   const insightRowsPromise = Promise.all([
@@ -776,32 +937,29 @@ async function computeAnalyticsSummary(
     notificationHealthRows,
   ] = await Promise.all([
     many<{ metric: string; value: number }>(
-      `SELECT 'registered_users' AS metric, COUNT(*)::int AS value FROM users
+      `SELECT 'registered_users' AS metric, COUNT(*)::int AS value FROM users WHERE ${usersFilter}
        UNION ALL
-       SELECT 'active_sessions', COUNT(DISTINCT user_id)::int FROM sessions WHERE expires_at > now()
+       SELECT 'active_sessions', COUNT(*)::int FROM sessions WHERE expires_at > now() AND ${sessionUsersFilter}
         UNION ALL
-       SELECT 'new_users_30d', COUNT(*)::int FROM users WHERE created_at::date >= ${startDateSql}::date AND created_at::date <= ${endDateSql}::date
+       SELECT 'new_users_30d', COUNT(*)::int FROM users WHERE ${usersFilter} AND created_at::date >= ${startDateSql}::date AND created_at::date <= ${endDateSql}::date
        UNION ALL
        SELECT 'anonymous_devices_30d', COUNT(DISTINCT anon_id)::int FROM analytics_events
           WHERE anon_id IS NOT NULL AND ${selectedDateFilter} AND ${trafficFilter}
        UNION ALL
-       -- Devices never linked to an account at any time; stitched devices count as their account instead.
-       SELECT 'anonymous_only_devices_30d', COUNT(DISTINCT anonymous_events.anon_id)::int
-         FROM analytics_events AS anonymous_events
-        WHERE anonymous_events.anon_id IS NOT NULL
-          AND anonymous_events.user_id IS NULL
-          AND anonymous_events.created_at::date >= ${startDateSql}::date
-          AND anonymous_events.created_at::date <= ${endDateSql}::date
-          AND ${trafficFilterWhere(includeAutomation, "anonymous_events")}
-          AND NOT EXISTS (
-            SELECT 1
-              FROM analytics_events AS identified_events
-             WHERE identified_events.anon_id = anonymous_events.anon_id
-               AND identified_events.user_id IS NOT NULL
-          )
+       -- Account-less resolved people in range. Uses the same identity stitching as active people,
+       -- so identified + anonymous-only reconciles with the active-people denominator.
+       SELECT 'anonymous_only_devices_30d', COUNT(DISTINCT analytics_events.person_id)::int
+         FROM ${resolvedEvents} AS analytics_events
+        WHERE analytics_events.account_id IS NULL
+          AND analytics_events.person_id IS NOT NULL
+          AND ${selectedDateFilter}
+          AND ${trafficFilter}
        UNION ALL
-       SELECT 'identified_active_users_30d', COUNT(DISTINCT user_id)::int FROM analytics_events
-          WHERE user_id IS NOT NULL AND ${selectedDateFilter} AND ${trafficFilter}
+       SELECT 'identified_active_users_30d', COUNT(DISTINCT analytics_events.account_id)::int
+         FROM ${resolvedEvents} AS analytics_events
+        WHERE analytics_events.account_id IS NOT NULL
+          AND ${selectedDateFilter}
+          AND ${trafficFilter}
        UNION ALL
        SELECT 'events_24h', COUNT(*)::int FROM analytics_events
           WHERE created_at >= now() - interval '24 hours' AND ${trafficFilter}
@@ -829,12 +987,13 @@ async function computeAnalyticsSummary(
     ),
     many<{ day: string; signups: number; active_people: number; events: number }>(
       `WITH days AS (
-         SELECT generate_series(${startDateSql}::date, ${endDateSql}::date, interval '1 day')::date AS day
+         SELECT generate_series(${recent30StartSql}, ${endDateSql}::date, interval '1 day')::date AS day
        ),
        signup_counts AS (
          SELECT created_at::date AS day, COUNT(DISTINCT id)::int AS signups
          FROM users
-         WHERE ${selectedDateFilter}
+         WHERE ${usersFilter}
+           AND created_at::date >= ${recent30StartSql} AND created_at::date <= ${endDateSql}::date
          GROUP BY created_at::date
        ),
        event_counts AS (
@@ -842,7 +1001,7 @@ async function computeAnalyticsSummary(
                 COUNT(DISTINCT person_id)::int AS active_people,
                 COUNT(*)::int AS events
          FROM ${resolvedEvents} AS analytics_events
-         WHERE ${selectedDateFilter}
+         WHERE created_at::date >= ${recent30StartSql} AND created_at::date <= ${endDateSql}::date
            AND ${trafficFilter}
          GROUP BY created_at::date
        )
@@ -962,14 +1121,14 @@ async function computeAnalyticsSummary(
        ORDER BY count DESC`
     ),
     many<{ source: string; count: number; unique_people: number }>(
-      `SELECT source,
+      `SELECT COALESCE(NULLIF(source, ''), 'direct') AS source,
               COUNT(*)::int AS count,
               COUNT(DISTINCT person_id)::int AS unique_people
        FROM ${resolvedEvents} AS analytics_events
-       WHERE source IS NOT NULL
+       WHERE event_name = 'app_opened'
          AND ${selectedDateFilter}
          AND ${trafficFilter}
-       GROUP BY source
+       GROUP BY COALESCE(NULLIF(source, ''), 'direct')
        ORDER BY count DESC`
     ),
     many<{ path: string; count: number; unique_people: number }>(
@@ -1000,7 +1159,8 @@ async function computeAnalyticsSummary(
                 id AS user_id,
                 created_at AS signup_at
          FROM users
-         WHERE ${selectedDateFilter}
+         WHERE ${usersFilter}
+           AND ${selectedDateFilter}
            AND created_at + interval '14 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day'))
        ),
        account_events AS MATERIALIZED (
@@ -1150,27 +1310,36 @@ async function computeAnalyticsSummary(
        ORDER BY unique_people DESC, count DESC`
     ),
     many<{ area: string; count: number; unique_people: number }>(
-      `SELECT CASE
-                WHEN event_name IN ('auth_failure', 'notification_enable_failed', 'notification_self_heal_failed', 'error_seen') THEN 'failures'
-                WHEN event_name = 'notification_daily_checked' AND metadata->>'failed' <> '0' THEN 'notification_delivery_failed'
-                WHEN event_name = 'disclosure_section_toggled' THEN 'section_expansion'
-                WHEN event_name = 'app_view_changed' AND metadata->>'to_view' = 'account' THEN 'account_reopens'
-                WHEN event_name = 'pwa_install_prompt_available' THEN 'install_prompt_seen'
-                WHEN event_name = 'app_update_refresh_landed' THEN 'pwa_update_applied'
-                ELSE event_name
-              END AS area,
+      `WITH signals AS (
+         SELECT CASE
+                  WHEN event_name IN ('auth_failure', 'notification_enable_failed', 'notification_self_heal_failed', 'error_seen') THEN 'failures'
+                  WHEN event_name = 'notification_daily_checked' THEN 'notification_delivery_failed'
+                  WHEN event_name = 'disclosure_section_toggled' THEN 'section_expansion'
+                  WHEN event_name = 'app_view_changed' THEN 'account_reopens'
+                  WHEN event_name = 'pwa_install_prompt_available' THEN 'install_prompt_seen'
+                  WHEN event_name = 'app_update_refresh_landed' THEN 'pwa_update_applied'
+                  ELSE event_name
+                END AS area,
+                person_id
+         FROM ${resolvedEvents} AS analytics_events
+         WHERE ${selectedDateFilter}
+           AND ${trafficFilter}
+           AND (
+             event_name IN ('auth_failure', 'notification_enable_failed', 'notification_self_heal_failed', 'error_seen', 'disclosure_section_toggled', 'pwa_install_prompt_available', 'app_update_refresh_landed')
+             OR (event_name = 'notification_daily_checked' AND COALESCE(metadata->>'failed', '0') <> '0')
+             OR (event_name = 'app_view_changed' AND metadata->>'to_view' = 'account')
+           )
+       )
+       SELECT area,
               COUNT(*)::int AS count,
               COUNT(DISTINCT person_id)::int AS unique_people
-       FROM ${resolvedEvents} AS analytics_events
-       WHERE ${selectedDateFilter}
-         AND ${trafficFilter}
-         AND event_name IN ('auth_failure', 'notification_enable_failed', 'notification_self_heal_failed', 'error_seen', 'notification_daily_checked', 'disclosure_section_toggled', 'app_view_changed', 'pwa_install_prompt_available', 'app_update_refresh_landed')
+       FROM signals
        GROUP BY area
        ORDER BY count DESC`
     ),
     many<{ day: string; healed: number; failed: number; attempts: number; success_rate: number }>(
       `WITH days AS (
-         SELECT generate_series(${startDateSql}::date, ${endDateSql}::date, interval '1 day')::date AS day
+         SELECT generate_series(${recent14StartSql}, ${endDateSql}::date, interval '1 day')::date AS day
        ),
        grouped AS (
          SELECT
@@ -1178,7 +1347,7 @@ async function computeAnalyticsSummary(
            COUNT(*) FILTER (WHERE event_name = 'notification_self_healed')::int AS healed,
            COUNT(*) FILTER (WHERE event_name = 'notification_self_heal_failed')::int AS failed
          FROM ${resolvedEvents} AS analytics_events
-         WHERE ${selectedDateFilter}
+         WHERE created_at::date >= ${recent14StartSql} AND created_at::date <= ${endDateSql}::date
            AND ${trafficFilter}
            AND event_name IN ('notification_self_healed', 'notification_self_heal_failed')
          GROUP BY created_at::date
@@ -1212,7 +1381,7 @@ async function computeAnalyticsSummary(
     ),
     many<NotificationSyncFailureTrendRow>(
       `WITH days AS (
-         SELECT generate_series(${startDateSql}::date, ${endDateSql}::date, interval '1 day')::date AS day
+         SELECT generate_series(${recent30StartSql}, ${endDateSql}::date, interval '1 day')::date AS day
        ),
        cause_counts AS (
          SELECT created_at::date AS day,
@@ -1220,7 +1389,7 @@ async function computeAnalyticsSummary(
                 COUNT(*)::int AS count
          FROM ${resolvedEvents} AS analytics_events
          WHERE event_name IN ('notification_enable_failed', 'notification_self_heal_failed')
-           AND ${selectedDateFilter}
+           AND created_at::date >= ${recent30StartSql} AND created_at::date <= ${endDateSql}::date
            AND ${trafficFilter}
          GROUP BY created_at::date, COALESCE(NULLIF(metadata->>'server_error_code', ''), NULLIF(metadata->>'reason', ''), 'unknown')
        ),
@@ -1312,7 +1481,7 @@ async function computeAnalyticsSummary(
     ),
     many<{ day: string; shown_count: number; cta_count: number; cta_rate_pct: number }>(
       `WITH days AS (
-         SELECT generate_series(${startDateSql}::date, ${endDateSql}::date, interval '1 day')::date AS day
+         SELECT generate_series(${recent30StartSql}, ${endDateSql}::date, interval '1 day')::date AS day
        ),
        grouped AS (
          SELECT
@@ -1346,7 +1515,8 @@ async function computeAnalyticsSummary(
                 id AS user_id,
                 created_at AS signup_at
          FROM users
-         WHERE ${selectedDateFilter}
+         WHERE ${usersFilter}
+           AND ${selectedDateFilter}
            AND created_at + interval '37 days' <= LEAST(now(), (${endDateSql}::date + interval '1 day'))
        ),
        account_events AS MATERIALIZED (
@@ -1421,8 +1591,8 @@ async function computeAnalyticsSummary(
                 BOOL_OR(event_name IN ('question_asked', 'chat_question_sent')) AS received_answer,
                 BOOL_OR(event_name IN ('answer_feedback', 'meaningful_outcome_recorded')) AS outcome_response,
                 BOOL_OR(
-                  event_name = 'meaningful_outcome_recorded'
-                  OR (event_name = 'answer_feedback' AND metadata->>'value' IN ('helpful', 'mildly_helpful'))
+                  (event_name = 'answer_feedback' AND metadata->>'value' IN ('helpful', 'mildly_helpful'))
+                  OR (event_name = 'meaningful_outcome_recorded' AND metadata->>'outcome' IN ('clearer', 'calmer', 'acted'))
                 ) AS impactful,
                 BOOL_OR(event_name IN ('app_shared', 'share_started')) AS shared
          FROM ${resolvedEvents} AS analytics_events
@@ -1516,10 +1686,18 @@ async function computeAnalyticsSummary(
                   FROM ${resolvedEvents} AS conversions
                   WHERE conversions.person_id = exposures.person_id
                     AND conversions.created_at >= exposures.exposed_at
-                    AND conversions.event_name IN ('experiment_converted', 'onboarding_completed')
-                    AND conversions.metadata->>'experiment' = exposures.experiment
-                    AND conversions.metadata->>'variant' = exposures.variant
-                    AND ${trafficFilterWhere(includeAutomation, "conversions")}
+                    AND (
+                      (
+                        exposures.experiment = 'activation_onboarding_v1'
+                        AND conversions.event_name = 'onboarding_completed'
+                      )
+                      OR (
+                        conversions.event_name = 'experiment_converted'
+                        AND conversions.metadata->>'experiment' = exposures.experiment
+                        AND conversions.metadata->>'variant' = exposures.variant
+                      )
+                    )
+                    AND ${conversionsTrafficFilter}
                 ) AS converted
          FROM exposures
        )
@@ -1533,20 +1711,37 @@ async function computeAnalyticsSummary(
        ORDER BY experiment ASC, variant ASC`
     ),
     many<{ date: string; version: string; events: number }>(
-      `SELECT created_at::date::text AS date,
-              COALESCE(NULLIF(metadata->>'version', ''), NULLIF(metadata->>'build_version', ''), 'release') AS version,
-              COUNT(*)::int AS events
-       FROM ${resolvedEvents} AS analytics_events
-       WHERE event_name = 'app_update_refresh_landed'
-         AND ${selectedDateFilter}
-         AND ${trafficFilter}
-       GROUP BY created_at::date, COALESCE(NULLIF(metadata->>'version', ''), NULLIF(metadata->>'build_version', ''), 'release')
-       ORDER BY created_at::date ASC`
+      `WITH landed AS (
+         SELECT analytics_events.created_at::date AS date,
+                COALESCE(
+                  NULLIF(analytics_events.metadata->>'version', ''),
+                  NULLIF(analytics_events.metadata->>'build_version', ''),
+                  NULLIF(analytics_events.metadata->>'build_id', ''),
+                  overlay.build_id
+                ) AS version
+         FROM ${resolvedEvents} AS analytics_events
+         LEFT JOIN (
+           SELECT metadata->>'cycle_id' AS cycle_id,
+                  MAX(NULLIF(metadata->>'build_id', '')) AS build_id
+           FROM analytics_events
+           WHERE event_name = 'app_update_overlay_shown'
+             AND metadata->>'cycle_id' IS NOT NULL
+           GROUP BY 1
+         ) AS overlay ON overlay.cycle_id = analytics_events.metadata->>'cycle_id'
+         WHERE analytics_events.event_name = 'app_update_refresh_landed'
+           AND ${selectedDateFilter}
+           AND ${trafficFilter}
+       )
+       SELECT date::text AS date, version, COUNT(*)::int AS events
+       FROM landed
+       WHERE version IS NOT NULL
+       GROUP BY date, version
+       ORDER BY date ASC`
     ),
     many<{ event_name: string; count: number; last_seen_at: string | null }>(
       `SELECT event_name, COUNT(*)::int AS count, MAX(created_at)::text AS last_seen_at
        FROM ${resolvedEvents} AS analytics_events
-       WHERE ${trafficFilter}
+       WHERE (${trafficFilter} OR COALESCE(analytics_events.source, '') = 'cron')
        GROUP BY event_name
        ORDER BY event_name ASC`
     ),
@@ -1555,7 +1750,8 @@ async function computeAnalyticsSummary(
          SELECT users.id AS user_id,
                 users.created_at AS signup_at
          FROM users
-         WHERE users.created_at::date >= ${startDateSql}::date
+         WHERE ${usersFilter}
+           AND users.created_at::date >= ${startDateSql}::date
            AND users.created_at::date <= ${endDateSql}::date
        ), account_events AS MATERIALIZED (
          SELECT analytics_events.person_id, analytics_events.created_at, analytics_events.event_name,
@@ -1632,9 +1828,7 @@ async function computeAnalyticsSummary(
             ? "check_cron"
             : snapshot.enabledSubscriptions === 0
               ? "subscribe"
-              : snapshot.dueNow === 0
-                ? "resubscribe_or_send_test"
-                : "none";
+              : "none";
 
       return {
         ...snapshot,
@@ -1881,7 +2075,8 @@ export async function updateRolloutSummary(windowHours = 24) {
 
 export async function modeFitCalibrationSummary(windowHours = 24 * 14) {
   const boundedWindowHours = Math.min(24 * 90, Math.max(1, Math.floor(windowHours)));
-  const humanProductionTraffic = trafficFilterWhere(false);
+  const internalExclusions = await loadInternalAnalyticsExclusions();
+  const humanProductionTraffic = trafficFilterWhere(false, "analytics_events", internalExclusions);
   const rows = await many<{
     policy: string;
     predictions: number;

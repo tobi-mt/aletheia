@@ -18,9 +18,12 @@ export function normalizeAnalyticsRuntime(value: unknown): AnalyticsRuntime {
 export function classifyAnalyticsClient(userAgent: string | null | undefined, runtimeValue?: unknown): AnalyticsClientContext {
   const ua = (userAgent ?? "").toLowerCase();
   const runtime = normalizeAnalyticsRuntime(runtimeValue);
-  const isTablet = /ipad|tablet|kindle|silk/.test(ua) || (/android/.test(ua) && !/mobile/.test(ua));
-  const isMobile = !isTablet && /iphone|ipod|android|mobile/.test(ua);
   const isNative = runtime === "ios_app" || runtime === "android_app";
+  // Native HTTP stacks (CFNetwork/App, Dalvik, okhttp) carry no device hint at all; a Dalvik
+  // string still contains "Android" but says nothing about phone vs tablet, so report unknown.
+  const isNativeHttpClient = isNative && !/mozilla\//.test(ua);
+  const isTablet = !isNativeHttpClient && (/ipad|tablet|kindle|silk/.test(ua) || (/android/.test(ua) && !/mobile/.test(ua)));
+  const isMobile = !isNativeHttpClient && !isTablet && /iphone|ipod|android|mobile/.test(ua);
   // Native shells may send a bare CFNetwork/okhttp agent; the runtime is the reliable OS signal there.
   const osFamily = runtime === "ios_app" || /iphone|ipad|ipod/.test(ua)
     ? "ios"
@@ -47,7 +50,7 @@ export function classifyAnalyticsClient(userAgent: string | null | undefined, ru
 
   return {
     runtime,
-    deviceClass: isTablet ? "tablet" : isMobile ? "mobile" : ua && !isNative ? "desktop" : "unknown",
+    deviceClass: isNativeHttpClient ? "unknown" : isTablet ? "tablet" : isMobile ? "mobile" : ua && !isNative ? "desktop" : "unknown",
     osFamily,
     browserFamily,
   };

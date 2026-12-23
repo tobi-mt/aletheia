@@ -58,6 +58,8 @@ This document compares **what is documented in FEATURES.md** with **what is impl
   - Email login/register (guest can convert to signed-in)
   - Sign out
   - Session persistence
+  - Transient network retry for Google OAuth start and email login
+  - Failure telemetry separates offline, network, configuration, cancellation, validation, and server causes
 
 **Status:** ✅ **COMPLETE** - In-app Apple/Google authentication + email/guest modes working
 
@@ -684,11 +686,16 @@ The routing policy also displaces an implausible selected lens (at most 10% suit
     - traffic_source: human | test | automation
     - traffic_environment: production | test
     - Automation traffic dropped server-side
+  - Client event UUIDs make ingestion idempotent across retries
+  - Campaign acquisition source persists beyond the landing URL for downstream activation attribution
+  - Ambiguous anonymous devices are never stitched across multiple accounts
 
 - ✅ **Analytics APIs**
   - `POST /api/analytics/events` - Ingestion endpoint
   - `GET /api/analytics/summary` - Aggregate metrics (protected by ANALYTICS_ADMIN_SECRET)
   - `GET /api/analytics/update-rollout` - Feature rollout status
+  - Bounded trend windows and a short-lived summary cache keep repeat dashboard loads small and fast
+  - `npm run quality:analytics` audits identity ambiguity, future timestamps, blank events, orphan links, and identity coverage
 
 - ✅ **Privacy**
   - No private answer text stored

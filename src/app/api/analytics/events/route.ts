@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { deriveTrafficLabel, trackEvent } from "@/lib/analytics";
+import { deriveTrafficLabel, isInternalAnalyticsUser, trackEvent } from "@/lib/analytics";
 import { checkRateLimit, getClientIdentity, rateLimitHeaders } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/request";
 import { classifyAnalyticsClient, isGeoEnrichmentEnabled } from "@/lib/analytics-client-context";
@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
   const user = await getCurrentUser();
   const parsedBody = await readJsonBody<{
+    eventId?: string;
     eventName?: string;
     anonId?: string;
     sessionId?: string;
@@ -51,6 +52,9 @@ export async function POST(request: Request) {
     return parsedBody.response;
   }
   const body = parsedBody.data;
+  const eventId = typeof body.eventId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.eventId)
+    ? body.eventId
+    : undefined;
 
   const headerStore = await headers();
   const userAgent = headerStore.get("user-agent");
@@ -71,7 +75,7 @@ export async function POST(request: Request) {
   const timeZoneCountry = coarseGeo.country ? null : countryFromTimeZone(timeZone);
   const clientContext = classifyAnalyticsClient(userAgent, body.metadata?.runtime);
   const systemMetadata = {
-    traffic_source: traffic.source,
+    traffic_source: isInternalAnalyticsUser(user) ? "internal" : traffic.source,
     traffic_environment: traffic.environment,
     geo_country: coarseGeo.country ?? timeZoneCountry,
     geo_region: coarseGeo.region,
@@ -84,6 +88,7 @@ export async function POST(request: Request) {
   };
 
   await trackEvent({
+    eventId,
     userId: user?.id ?? null,
     anonId: body.anonId,
     sessionId: body.sessionId,

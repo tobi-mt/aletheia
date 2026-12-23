@@ -4,7 +4,7 @@ import { type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEv
 import { getTranslation, loadTranslationsWithFallbackSync, type TranslationData } from "@/lib/translations";
 import { type LanguageCode } from "@/lib/localization";
 import { installNativeWebFetchProxy } from "@/lib/native-web";
-import { bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage, type RetentionGridRow, type SegmentFinding, type SegmentPerformanceRow } from "@/lib/analytics-stats";
+import { boundedSeriesRange, bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage, type RetentionGridRow, type SegmentFinding, type SegmentPerformanceRow } from "@/lib/analytics-stats";
 
 installNativeWebFetchProxy();
 
@@ -94,7 +94,15 @@ type AudienceBreakdownRow = {
 };
 
 type GrowthMetricRow = {
-  metric: "returning_rate" | "engaged_rate" | "activation_rate" | "impact_rate" | "sharing_rate";
+  metric:
+    | "returning_rate"
+    | "engaged_rate"
+    | "activation_rate"
+    | "eligible_activation_rate"
+    | "outcome_response_rate"
+    | "positive_outcome_rate"
+    | "impact_rate"
+    | "sharing_rate";
   numerator: number;
   denominator: number;
   rate: number;
@@ -420,14 +428,14 @@ function formatPeriodBucket(period: PeriodKey, bucketStart: string) {
   }
 
   if (period === "yearly") {
-    return String(date.getFullYear());
+    return String(date.getUTCFullYear());
   }
 
   if (period === "monthly") {
-    return date.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+    return date.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
   }
 
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function formatDateLabel(value: string) {
@@ -510,6 +518,7 @@ function formatRangeLabel(range?: { startDate: string; endDate: string } | null,
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 
   const start = new Date(`${range.startDate}T00:00:00Z`);
@@ -1523,7 +1532,8 @@ export default function AnalyticsDashboard() {
       PERIOD_ORDER.map((period) => {
         const usageRows = payload?.usageTrends?.[period] ?? [];
         const featureRows = payload?.featureUsageTrends?.[period] ?? [];
-        const partialIndices = partialBucketIndices(usageRows.map((row) => row.bucket_start), period, payload?.selectedRange ?? appliedRange, payload?.generatedAt);
+        const seriesRange = boundedSeriesRange(period, payload?.selectedRange ?? appliedRange);
+        const partialIndices = partialBucketIndices(usageRows.map((row) => row.bucket_start), period, seriesRange, payload?.generatedAt);
         const activeValues = usageRows.map((row) => row.unique_people);
         return {
           period,
@@ -3347,7 +3357,7 @@ export default function AnalyticsDashboard() {
               </div>
             </div>
             <div className="mt-3 space-y-2">
-              {frictionRows.filter((row) => row.area !== "app_view_changed").slice(0, 4).map((row) => (
+              {frictionRows.slice(0, 4).map((row) => (
                 <div key={row.area} className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-slate-700">{formatLabel(row.area)}</span>
                   <span className="text-slate-500">{formatCount(row.count)} events · {formatCount(row.unique_people)} people</span>

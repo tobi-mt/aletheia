@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage } from "../src/lib/analytics-stats.ts";
+import { boundedSeriesRange, bucketGrowthSeries, compareProportions, formatShare, latestPeriodGrowth, niceTicks, partialBucketIndices, percentagePointChange, pooledCohortRetention, segmentFindings, summarizeRetentionGrid, trailingAverage } from "../src/lib/analytics-stats.ts";
 
 test("axis ticks are unique, ascending, and cover small and large maxima", () => {
   assert.deepEqual(niceTicks(2), [0, 1, 2]);
@@ -114,6 +114,16 @@ test("pooled retention weights by people so one tiny cohort cannot headline 100%
   ]);
   assert.deepEqual(pooled, { signups: 52, retained: 1, cohorts: 3, rate_pct: 1.9 });
   assert.equal(pooledCohortRetention([]), null);
+});
+
+test("bounded series windows match the SQL trend ranges so partial buckets can be flagged", () => {
+  assert.deepEqual(boundedSeriesRange("daily", { startDate: "1970-01-01", endDate: "2026-12-23" }), { startDate: "2026-11-24", endDate: "2026-12-23" });
+  assert.deepEqual(boundedSeriesRange("weekly", { startDate: "1970-01-01", endDate: "2026-12-23" }), { startDate: "2026-10-07", endDate: "2026-12-23" });
+  assert.deepEqual(boundedSeriesRange("monthly", { startDate: "2026-12-01", endDate: "2026-12-23" }), { startDate: "2026-12-01", endDate: "2026-12-23" });
+  assert.deepEqual(boundedSeriesRange("yearly", { startDate: "1970-01-01", endDate: "2026-12-23" }), { startDate: "2022-12-23", endDate: "2026-12-23" });
+  // A weekly window starting on a Wednesday makes its first Monday-labelled bucket partial.
+  const weekly = boundedSeriesRange("weekly", { startDate: "1970-01-01", endDate: "2026-12-23" });
+  assert.deepEqual(partialBucketIndices(["2026-10-05", "2026-10-12", "2026-12-21"], "weekly", weekly, "2026-12-23T12:00:00Z"), [0, 2]);
 });
 
 test("feature reach shares never round a real audience down to 0%", () => {

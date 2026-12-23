@@ -90,7 +90,7 @@ export async function POST(request: Request, { params }: Params) {
     );
 
     await trackServerEvent({
-      eventName: "challenge_day_completed",
+      eventName: "challenge_day_marked_complete",
       userId: user.id,
       metadata: {
         challengeId: progressKey,

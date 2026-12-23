@@ -52,6 +52,10 @@ test("native app shells without a device hint report their OS and an unknown dev
   const android = classifyAnalyticsClient("okhttp/4.12.0", "android_app");
   assert.equal(android.osFamily, "android");
   assert.equal(android.deviceClass, "unknown");
+  // Dalvik includes "Android" but gives no phone/tablet hint; it must not be misread as a tablet.
+  const dalvik = classifyAnalyticsClient("Dalvik/2.1.0 (Linux; U; Android 13; SM-A715F Build/TP1A.220624.014)", "android_app");
+  assert.equal(dalvik.osFamily, "android");
+  assert.equal(dalvik.deviceClass, "unknown");
   // Browsers keep the user-agent classification.
   assert.equal(classifyAnalyticsClient("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0", "web").deviceClass, "desktop");
 });

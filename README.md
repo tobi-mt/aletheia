@@ -110,6 +110,7 @@ The database adapter creates required tables and seeds the curated wisdom entrie
 - Set VAPID keys for daily wisdom push notifications.
 - Set `NOTIFICATION_CRON_SECRET` and use it from your Railway scheduled job against `/api/notifications/daily`.
 - Set `ANALYTICS_ADMIN_SECRET` to protect aggregate analytics exports.
+- Optionally set `ANALYTICS_INTERNAL_EMAILS` (or `ANALYTICS_INTERNAL_USER_IDS`) to exclude internal/staff accounts from human analytics.
 - Use `npm run build` as the build command.
 - Use `npm run start` as the start command. Its `prestart` lifecycle automatically applies the idempotent journal-message migration under a PostgreSQL advisory lock before the server accepts traffic. If the migration fails, startup stops instead of serving code against an outdated schema.
 - Redeploy after changing variables.

@@ -1,5 +1,29 @@
 export type AnalyticsBucketPeriod = "daily" | "weekly" | "monthly" | "yearly";
 
+const SERIES_POINTS: Record<AnalyticsBucketPeriod, number> = {
+  daily: 30,
+  weekly: 12,
+  monthly: 12,
+  yearly: 5,
+};
+
+/**
+ * The bounded window actually queried for a trend chart: at most the configured number of points
+ * ending at range.endDate, never starting before range.startDate. Shared by the SQL builder and
+ * the dashboard so partial-bucket detection uses the same window the query used.
+ */
+export function boundedSeriesRange(period: AnalyticsBucketPeriod, range: { startDate: string; endDate: string }) {
+  const points = SERIES_POINTS[period];
+  const end = new Date(`${range.endDate}T00:00:00Z`);
+  const start = new Date(end);
+  if (period === "daily") start.setUTCDate(start.getUTCDate() - (points - 1));
+  else if (period === "weekly") start.setUTCDate(start.getUTCDate() - (points - 1) * 7);
+  else if (period === "monthly") start.setUTCMonth(start.getUTCMonth() - (points - 1));
+  else start.setUTCFullYear(start.getUTCFullYear() - (points - 1));
+  const boundedStart = start.toISOString().slice(0, 10);
+  return { startDate: boundedStart > range.startDate ? boundedStart : range.startDate, endDate: range.endDate };
+}
+
 /** Evenly spaced, human-friendly axis ticks (1/2/5 × 10^n steps) from 0 to at least `maxValue`. */
 export function niceTicks(maxValue: number, targetCount = 4): number[] {
   const safeMax = Number.isFinite(maxValue) && maxValue > 0 ? maxValue : 1;

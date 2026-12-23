@@ -13,6 +13,23 @@ test("human analytics excludes cron traffic and uses a real rolling 24-hour wind
   assert.doesNotMatch(analytics, /SELECT 'events_24h', COUNT\(\*\)::int FROM analytics_events WHERE \$\{selectedDateFilter\}/);
 });
 
+test("analytics ingestion is idempotent and campaign attribution survives the landing URL", () => {
+  const eventsRoute = readFileSync(new URL("../src/app/api/analytics/events/route.ts", import.meta.url), "utf8");
+  assert.match(client, /eventId: crypto\.randomUUID\(\)/);
+  assert.match(eventsRoute, /eventId\?: string/);
+  assert.match(analytics, /ON CONFLICT \(id\) DO NOTHING/);
+  assert.match(client, /ANALYTICS_ACQUISITION_SOURCE_KEY/);
+  assert.match(client, /localStorage\.setItem\(ANALYTICS_ACQUISITION_SOURCE_KEY, current\)/);
+});
+
+test("time-series payloads are bounded to the configured dashboard windows", () => {
+  assert.match(analytics, /export function analyticsSeriesRange/);
+  assert.match(analytics, /buildUsageTrendQuery\(period, analyticsSeriesRange\(period, dateRange\)/);
+  assert.match(analytics, /buildFeatureTrendQuery\(period, analyticsSeriesRange\(period, dateRange\)/);
+  assert.match(analytics, /recent14StartSql/);
+  assert.match(analytics, /recent30StartSql/);
+});
+
 test("journey funnel requires milestones to happen in sequence", () => {
   assert.match(analytics, /WITH scoped_events AS MATERIALIZED \([\s\S]*?event_name,\s+metadata[\s\S]*?FROM analytics_events/);
   assert.match(analytics, /MIN\(created_at\) AS opened_at[\s\S]*?event_name = 'app_opened'/);
@@ -36,7 +53,11 @@ test("onboarding analytics cohorts only eligible first-run people with stable va
 
 test("people are counted once across signed-out and signed-in activity", () => {
   assert.match(analytics, /COALESCE\(resolved_events\.user_id, identity_map\.user_id, resolved_events\.anon_id, resolved_events\.session_id\) AS person_id/);
-  assert.match(analytics, /const resolvedEvents = buildResolvedEventsSql\(await loadIdentityMap\(\)\)/);
+  assert.match(analytics, /const \[identityMap, internalExclusions\] = await Promise\.all\(\[\s+loadIdentityMap\(\),/);
+  assert.match(analytics, /const resolvedEvents = buildResolvedEventsSql\(identityMap\)/);
+  assert.match(analytics, /HAVING COUNT\(DISTINCT user_id\) = 1/);
+  assert.match(analytics, /segments\.identity === "signed_in"\) filters\.push\(`\$\{alias\}\.account_id IS NOT NULL`\)/);
+  assert.match(analytics, /segments\.identity === "anonymous"\) filters\.push\(`\$\{alias\}\.account_id IS NULL AND \$\{alias\}\.anon_id IS NOT NULL`\)/);
   assert.doesNotMatch(analytics, /COALESCE\(anon_id, user_id, session_id\)/);
   assert.doesNotMatch(analytics, /COALESCE\(user_id, anon_id, session_id\)/);
 });
@@ -89,7 +110,9 @@ test("retention measures return windows only after cohorts mature", () => {
 test("dashboard exposes privacy-safe audience and product-health dimensions", () => {
   assert.match(analytics, /generatedAt: new Date\(\)\.toISOString\(\)/);
   assert.match(analytics, /'anonymous_only_devices_30d'/);
-  assert.match(analytics, /NOT EXISTS \([\s\S]*?identified_events\.user_id IS NOT NULL/);
+  // Active-account and anonymous-only counts use the same stitched identity as active people.
+  assert.match(analytics, /'anonymous_only_devices_30d', COUNT\(DISTINCT analytics_events\.person_id\)[\s\S]*?analytics_events\.account_id IS NULL/);
+  assert.match(analytics, /'identified_active_users_30d', COUNT\(DISTINCT analytics_events\.account_id\)/);
   assert.match(analytics, /'runtime' AS dimension/);
   assert.match(analytics, /const DEVICE_CLASS_SQL = `CASE WHEN \$\{NATIVE_RUNTIME_WITHOUT_DEVICE_HINT_SQL\} THEN 'unknown' ELSE COALESCE\(NULLIF\(metadata->>'device_class'/);
   // Native shells report their OS through the runtime because their user agent has no OS hint.
@@ -110,11 +133,19 @@ test("dashboard exposes privacy-safe audience and product-health dimensions", ()
   assert.match(analytics, /growthMetrics: growthMetricRows/);
 });
 
+test("cached summaries preserve their computation timestamp", () => {
+  const summaryRoute = readFileSync(new URL("../src/app/api/analytics/summary/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(summaryRoute, /generatedAt:\s*new Date\(\)\.toISOString\(\)/);
+  assert.match(summaryRoute, /servedAt:\s*new Date\(\)\.toISOString\(\)/);
+});
+
 test("dashboard reports impact experiments and diagnosable authentication failures", () => {
   assert.match(analytics, /event_name IN \('answer_feedback', 'meaningful_outcome_recorded'\)/);
   assert.match(analytics, /impactBreakdowns: impactBreakdownRows/);
   assert.match(analytics, /WITH exposures AS[\s\S]*?event_name = 'experiment_exposed'/);
   assert.match(analytics, /conversions\.created_at >= exposures\.exposed_at/);
+  assert.match(analytics, /exposures\.experiment = 'activation_onboarding_v1'[\s\S]*?conversions\.event_name = 'onboarding_completed'/);
+  assert.match(analytics, /conversions\.event_name = 'experiment_converted'[\s\S]*?conversions\.metadata->>'experiment' = exposures\.experiment[\s\S]*?conversions\.metadata->>'variant' = exposures\.variant/);
   assert.match(analytics, /metadata->>'variant' <> 'unassigned'/);
   assert.match(analytics, /COALESCE\(metadata->>'eligible', 'true'\) = 'true'/);
   assert.match(analytics, /experiments: experimentRows/);
@@ -260,6 +291,73 @@ test("reminder opt-in is measured: explicit enables, blockers and readable failu
   assert.match(dashboard, /summarizeNotificationOptIn\(payload\?\.notificationOptIn\)/);
 });
 
+test("emitted analytics events are accepted and signed-in actions are not double-counted", () => {
+  for (const eventName of [
+    "auth_password_reset_completed",
+    "auth_password_reset_requested",
+    "biometric_reenable_card_dismissed",
+    "biometric_reenable_card_enable",
+    "challenge_circle_declined",
+    "challenge_circle_updated",
+    "challenge_day_postcard_shared",
+    "challenge_day_shared",
+    "challenge_shared",
+    "challenge_started",
+    "counsel_contact_removed",
+    "counsel_summary_next_action",
+    "focus_intentions_updated",
+    "home_section_changed",
+    "journal_reflection_added",
+    "mode_auto_fit_toggled",
+    "notification_foreground_discarded",
+    "notification_foreground_received",
+    "notification_reenable_card_dismissed",
+    "notification_reenable_card_enable",
+    "scripture_memory_saved",
+    "support_mission_clicked",
+    "wisdom_postcard_shared",
+  ]) {
+    assert.match(analytics, new RegExp(`"${eventName}"`), `${eventName} must be allowed by trackEvent`);
+  }
+  // Server routes own persisted signed-in action events; the client must not emit a second copy.
+  assert.doesNotMatch(client, /trackClientEvent\("decision_created"/);
+  assert.doesNotMatch(client, /trackClientEvent\("journal_entry_created"/);
+  assert.doesNotMatch(client, /trackClientEvent\("challenge_day_marked_complete"/);
+  const challengeRoute = readFileSync(new URL("../src/app/api/challenges/complete/route.ts", import.meta.url), "utf8");
+  const circleRoute = readFileSync(new URL("../src/app/api/challenge-circles/by-id/[circleId]/days/complete/route.ts", import.meta.url), "utf8");
+  assert.match(challengeRoute, /eventName: "challenge_day_marked_complete"/);
+  assert.match(circleRoute, /eventName: "challenge_day_marked_complete"/);
+});
+
+test("analytics query accuracy guards stay in place", () => {
+  // Emulator traffic is excluded from human analytics.
+  assert.match(analytics, /sdk_gphone\|emulator\|generic_x86\|android sdk built/);
+  // Plain view changes are not friction; only account reopens are.
+  assert.match(analytics, /event_name = 'app_view_changed' AND metadata->>'to_view' = 'account'/);
+  // Segment filters use the same device/country classifiers as the breakdowns.
+  assert.match(analytics, /qualifyAnalyticsSql\(DEVICE_CLASS_SQL, alias\)/);
+  assert.match(analytics, /qualifyAnalyticsSql\(COUNTRY_SQL, alias\)/);
+  // Acquisition sources only attribute app opens, never server/cron events.
+  assert.match(analytics, /WHERE event_name = 'app_opened'[\s\S]*?GROUP BY COALESCE\(NULLIF\(source, ''\), 'direct'\)/);
+  // Cron-only events still count as observed for instrumentation coverage.
+  assert.match(analytics, /COALESCE\(analytics_events\.source, ''\) = 'cron'/);
+  // Release annotations require a real build identifier, never a placeholder per-day release.
+  assert.match(analytics, /NULLIF\(analytics_events\.metadata->>'build_id', ''\)/);
+  assert.match(client, /build_id: BUILD_ID/);
+  assert.doesNotMatch(analytics, /NULLIF\(metadata->>'build_version', ''\), 'release'\)/);
+  // Only genuinely positive outcomes count toward positive outcome rates.
+  assert.match(analytics, /meaningful_outcome_recorded' AND metadata->>'outcome' IN \('clearer', 'calmer', 'acted'\)/);
+  // Partial buckets are detected against the bounded trend window, not the full selected range.
+  assert.match(dashboard, /boundedSeriesRange\(period, payload\?\.selectedRange \?\? appliedRange\)/);
+  // Chart and range date labels are rendered in UTC so negative-offset browsers do not shift days.
+  assert.match(dashboard, /formatPeriodBucket[\s\S]*?timeZone: "UTC"/);
+  // Internal/staff accounts and their unambiguous devices are excluded via configuration.
+  assert.match(analytics, /ANALYTICS_INTERNAL_EMAILS/);
+  assert.match(analytics, /ANALYTICS_INTERNAL_USER_IDS/);
+  const eventsRoute = readFileSync(new URL("../src/app/api/analytics/events/route.ts", import.meta.url), "utf8");
+  assert.match(eventsRoute, /isInternalAnalyticsUser\(user\) \? "internal" : traffic\.source/);
+});
+
 test("analytics reads are throttled so a dashboard load cannot exhaust the shared DB pool", () => {
   const db = readFileSync(new URL("../src/lib/db.ts", import.meta.url), "utf8");
   // Every reporting read goes through the process-wide limiter, which always leaves pool connections for the app.
@@ -267,6 +365,8 @@ test("analytics reads are throttled so a dashboard load cannot exhaust the share
   assert.match(analytics, /createConcurrencyLimiter\(\s+Math\.min\(dbPoolMax - 1,/);
   assert.match(analytics, /return analyticsQueryLimit\(\(\) => dbMany<T>\(sql, \.\.\.params\)\)/);
   assert.match(analytics, /export const analyticsSummary = coalesceInFlight\(/);
+  assert.match(analytics, /ANALYTICS_SUMMARY_CACHE_MS \?\? 60_000/);
+  assert.match(analytics, /analyticsSummaryCache\.set/);
   assert.match(db, /max: dbPoolMax,/);
   assert.match(db, /"timeout exceeded when trying to connect"/);
   assert.match(dashboard, /if \(refreshInFlight\) \{\s+return;\s+\}/);

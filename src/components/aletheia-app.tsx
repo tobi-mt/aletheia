@@ -1709,6 +1709,19 @@ function currentTimeZone() {
   }
 }
 
+const ANALYTICS_ACQUISITION_SOURCE_KEY = "aletheia_analytics_acquisition_source";
+
+function analyticsAcquisitionSource() {
+  if (typeof window === "undefined") return null;
+  const current = new URLSearchParams(window.location.search).get("utm_source")?.trim().slice(0, 120) || null;
+  try {
+    if (current) window.localStorage.setItem(ANALYTICS_ACQUISITION_SOURCE_KEY, current);
+    return current ?? window.localStorage.getItem(ANALYTICS_ACQUISITION_SOURCE_KEY);
+  } catch {
+    return current;
+  }
+}
+
 function trackClientEvent(eventName: string, metadata: AnalyticsMetadata = {}) {
   if (typeof window === "undefined") {
     return;
@@ -1725,12 +1738,15 @@ function trackClientEvent(eventName: string, metadata: AnalyticsMetadata = {}) {
         ? "pwa"
         : "web";
   const payload = {
+    eventId: crypto.randomUUID(),
     eventName,
     anonId: analyticsId(window.localStorage, "aletheia_anon_id"),
     sessionId: analyticsId(window.sessionStorage, "aletheia_session_id"),
     path: window.location.pathname,
     referrer: document.referrer || null,
-    source: new URLSearchParams(window.location.search).get("utm_source"),
+    // Keep the campaign source after the landing URL disappears so activation and outcome events
+    // remain attributable to the visit that acquired the person.
+    source: analyticsAcquisitionSource(),
     metadata: { ...metadata, runtime, time_zone: currentTimeZone() },
   };
 
@@ -1763,6 +1779,18 @@ function classifyClientAuthFailure(error: unknown) {
     return { category: "configuration", reason: "provider_configuration", errorName: name };
   }
   return { category: "provider_failure", reason: "start_failed", errorName: name };
+}
+
+async function retryTransientAuthRequest<T>(request: () => Promise<T>, retries = 1): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    const failure = classifyClientAuthFailure(error);
+    const retryable = failure.reason === "network_failure" && typeof navigator !== "undefined" && navigator.onLine;
+    if (!retryable || retries <= 0) throw error;
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+    return retryTransientAuthRequest(request, retries - 1);
+  }
 }
 
 async function getReliableServiceWorkerRegistration() {
@@ -7858,6 +7886,7 @@ export function AletheiaApp({
         cycle_id: parsed.cycleId ?? "unknown",
         elapsed_ms: elapsedMs,
         overlay_seen: true,
+        build_id: BUILD_ID,
       });
     } catch {
       // Ignore malformed storage and continue app startup.
@@ -9330,8 +9359,8 @@ export function AletheiaApp({
       const journey = startGuidedJourney();
       persistGuidedJourneyState(journey);
     }
-    if (onboardingConcern.trim()) {
-      setQuery(onboardingConcern.trim());
+    const firstQuestion = onboardingConcern.trim();
+    if (firstQuestion) {
       setHomeSection("ask", "onboarding_completed");
       showView("companion");
       setStatusMessage(ts('status.startingQuestionReady'));
@@ -9361,6 +9390,9 @@ export function AletheiaApp({
     setOnboardingPath(null);
     setShowWelcomeGate(false);
     setShowOnboarding(false);
+    // The primary CTA promises to begin with the person's question. Submit it now so onboarding
+    // ends at the first value moment instead of another composer step.
+    if (firstQuestion) void submitQuestionWithModeCheck(firstQuestion);
   }
 
   function continueDecisionFlow() {
@@ -11316,11 +11348,11 @@ function startFirstRunGuestFlow() {
         data = nativeResponse.body as typeof data;
         responseOk = nativeResponse.status >= 200 && nativeResponse.status < 300 && nativeResponse.cookiesInstalled;
       } else {
-        const response = await fetch(`/api/auth/${authMode}`, {
+        const response = await retryTransientAuthRequest(() => fetch(`/api/auth/${authMode}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody),
-        });
+        }), authMode === "login" ? 1 : 0);
         data = (await response.json()) as typeof data;
         responseOk = response.ok;
       }
@@ -11380,11 +11412,14 @@ function startFirstRunGuestFlow() {
       setAuthPreparationUser(null);
       setAuthStatus("guest");
       const message = error instanceof Error ? error.message : ts('auth.authenticationFailed');
+      const classifiedFailure = classifyClientAuthFailure(error);
       const failureMetadata: AnalyticsMetadata = {
         method: "email",
         flow: authMode,
-        category: "backend_fault",
-        reason: "client_fetch_failed",
+        category: classifiedFailure.category,
+        reason: classifiedFailure.reason,
+        error_name: classifiedFailure.errorName,
+        online: typeof navigator === "undefined" ? null : navigator.onLine,
       };
       setAuthError(message);
       setAuthNotice("");
@@ -11530,9 +11565,7 @@ function startFirstRunGuestFlow() {
         window.location.replace(returnUrl.toString());
         return;
       }
-      await authSignIn("google", {
-        callbackUrl,
-      });
+      await retryTransientAuthRequest(() => authSignIn("google", { callbackUrl }), 1);
     } catch (error) {
       const failure = classifyClientAuthFailure(error);
       const message = error instanceof Error
@@ -12354,7 +12387,7 @@ function startFirstRunGuestFlow() {
       const data = (await response.json()) as { entry?: JournalEntry };
       if (data.entry) {
         setJournalEntries((current) => [data.entry!, ...current]);
-        trackClientEvent("journal_entry_created", { mode, source });
+        // The journal route records journal_entry_created server-side; avoid a duplicate client event.
         return data.entry;
       }
       return null;
@@ -12704,7 +12737,7 @@ function startFirstRunGuestFlow() {
       const data = (await response.json()) as { decision?: WisdomDecision };
       if (data.decision) {
         setWisdomDecisions((current) => [data.decision!, ...current]);
-        trackClientEvent("decision_created", { mode, emotion: decisionEmotion, source: "decision_tab" });
+        // The decisions route records decision_created server-side; avoid a duplicate client event.
         setDecisionEvents((current) => [
           {
             id: crypto.randomUUID(),
@@ -19197,7 +19230,7 @@ function FormationRailSection({
         }
         setReflectionText("");
         onChallengeCircleChanged();
-        trackClientEvent("challenge_day_marked_complete", { challengeId: challenge.id, day });
+        // The completion API records challenge_day_marked_complete server-side; avoid duplicating it here.
         celebrate({
           event: day >= challenge.totalDays ? "challenge_completed" : "challenge_day_marked_complete",
           tier: day >= challenge.totalDays ? "peak" : "whisper",

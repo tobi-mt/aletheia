@@ -40,7 +40,7 @@ export async function getAnalyticsSummaryRoute(
   const summary = await deps.analyticsSummary({ includeAutomation, startDate, endDate, segments });
   return NextResponse.json({
     ...summary,
-    generatedAt: new Date().toISOString(),
+    servedAt: new Date().toISOString(),
     config: {
       geo_enrichment_enabled: geoEnrichmentEnabled,
     },

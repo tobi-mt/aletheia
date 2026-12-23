@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     ).catch(() => undefined);
 
     await trackServerEvent({
-      eventName: "challenge_day_completed",
+      eventName: "challenge_day_marked_complete",
       userId: user.id,
       metadata: { challengeId, day, challengeTotalDays: challenge.totalDays },
     }).catch(() => undefined);
