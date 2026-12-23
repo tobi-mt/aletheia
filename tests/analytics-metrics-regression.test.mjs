@@ -311,6 +311,9 @@ test("emitted analytics events are accepted and signed-in actions are not double
     "mode_auto_fit_toggled",
     "notification_foreground_discarded",
     "notification_foreground_received",
+    "notification_prompt_shown",
+    "notification_prompt_cta_clicked",
+    "notification_prompt_dismissed",
     "notification_reenable_card_dismissed",
     "notification_reenable_card_enable",
     "scripture_memory_saved",
@@ -356,6 +359,27 @@ test("analytics query accuracy guards stay in place", () => {
   assert.match(analytics, /ANALYTICS_INTERNAL_USER_IDS/);
   const eventsRoute = readFileSync(new URL("../src/app/api/analytics/events/route.ts", import.meta.url), "utf8");
   assert.match(eventsRoute, /isInternalAnalyticsUser\(user\) \? "internal" : traffic\.source/);
+});
+
+test("growth conversion prompts and referral attribution are wired", () => {
+  // Post-value account prompt is not suppressed by a young session or by a toast timeout.
+  assert.match(client, /bypassMinEngagement: options\?\.bypassMinEngagement \?\? true/);
+  assert.match(client, /closeReason === "manual"/);
+  assert.match(client, /isPromptNotice \? 15000 : 6500/);
+  // Inline answer sign-in CTA records the same conversion event as the prompt.
+  assert.match(client, /prompt_reason: "inline_guest_answer", surface: "answer_card"/);
+  // Signed-in answerers get a one-time reminder opt-in prompt.
+  assert.match(client, /scheduleReminderPrompt\(/);
+  assert.match(client, /notification_prompt_shown/);
+  assert.match(client, /notification_prompt_cta_clicked/);
+  assert.match(client, /label: ts\("enableNotifications"\)/);
+  assert.match(analytics, /"notification_prompt_shown"/);
+  // Outbound share links carry campaign attribution so referral traffic is measurable.
+  assert.match(client, /utm_source: "share"/);
+  assert.match(client, /utm_medium: safeChannel/);
+  assert.match(client, /utm_content: safePlacement/);
+  assert.match(client, /const shareUrl = aletheiaShareUrl\(placement, channel\)/);
+  assert.match(client, /sharePlatformUrl\(channel, shareUrl\)/);
 });
 
 test("analytics reads are throttled so a dashboard load cannot exhaust the shared DB pool", () => {

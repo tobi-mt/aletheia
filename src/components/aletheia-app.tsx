@@ -542,7 +542,49 @@ type NotificationDiagnostics = {
   };
 };
 
-const ALETHEIA_SHARE_URL = "https://aletheia.mirrortalkpodcast.com?ref=share";
+const ALETHEIA_SHARE_BASE_URL = "https://aletheia.mirrortalkpodcast.com";
+
+function aletheiaShareUrl(placement = "app", channel = "link") {
+  const safePlacement = placement.replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 60) || "app";
+  const safeChannel = channel.replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 30) || "link";
+  const params = new URLSearchParams({
+    utm_source: "share",
+    utm_medium: safeChannel,
+    utm_campaign: "app_share",
+    utm_content: safePlacement,
+    ref: "share",
+  });
+  return `${ALETHEIA_SHARE_BASE_URL}?${params.toString()}`;
+}
+
+const ALETHEIA_SHARE_URL = aletheiaShareUrl("app", "link");
+const REMINDER_PROMPT_STATE_STORAGE_KEY = "aletheia_reminder_prompt_state";
+const REMINDER_PROMPT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readReminderPromptState(): { lastShownAt: string | null } {
+  if (typeof window === "undefined") return { lastShownAt: null };
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(REMINDER_PROMPT_STATE_STORAGE_KEY) ?? "null") as { lastShownAt?: unknown } | null;
+    return { lastShownAt: typeof parsed?.lastShownAt === "string" ? parsed.lastShownAt : null };
+  } catch {
+    return { lastShownAt: null };
+  }
+}
+
+function canShowReminderPrompt() {
+  const { lastShownAt } = readReminderPromptState();
+  const lastShownMs = lastShownAt ? Date.parse(lastShownAt) : Number.NaN;
+  return !Number.isFinite(lastShownMs) || Date.now() - lastShownMs >= REMINDER_PROMPT_COOLDOWN_MS;
+}
+
+function markReminderPromptShown() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(REMINDER_PROMPT_STATE_STORAGE_KEY, JSON.stringify({ lastShownAt: new Date().toISOString() }));
+  } catch {
+    // Cooldown falls back to in-memory refs if storage is unavailable.
+  }
+}
 const MANUAL_CONTEXT_STORAGE_KEY = "aletheia_manual_context";
 const THEME_STORAGE_KEY = "aletheia_theme_preference";
 const VOICE_STORAGE_KEY = "aletheia_selected_voice";
@@ -570,6 +612,7 @@ type AuthPromptReason =
   | "guest_saved_reflection"
   | "guest_saved_decision"
   | "post_answer_action"
+  | "inline_guest_answer"
   | "notifications_gate";
 type AuthPromptCloseReason = "manual" | "timeout" | "cta";
 type AuthPromptState = {
@@ -1266,7 +1309,7 @@ function shareCardPalette(theme: ThemeColors): ShareCardPalette {
 }
 
 function shareCardBrand(tagline: string): ShareCardBrand {
-  return { name: "Aletheia", tagline, url: ALETHEIA_SHARE_URL, logoSrc: SHARE_CARD_LOGO_SRC };
+  return { name: "Aletheia", tagline, url: aletheiaShareUrl("postcard", "image"), logoSrc: SHARE_CARD_LOGO_SRC };
 }
 
 async function createGratitudePostcardBlob(
@@ -1892,8 +1935,8 @@ function markRefreshAttemptedForCurrentBuild() {
   }
 }
 
-function sharePlatformUrl(channel: ShareChannel) {
-  const encodedUrl = encodeURIComponent(ALETHEIA_SHARE_URL);
+function sharePlatformUrl(channel: ShareChannel, url = ALETHEIA_SHARE_URL) {
+  const encodedUrl = encodeURIComponent(url);
   const encodedTitle = encodeURIComponent("Aletheia");
 
   switch (channel) {
@@ -1910,7 +1953,7 @@ function sharePlatformUrl(channel: ShareChannel) {
     case "sms":
       return `sms:?&body=${encodedUrl}`;
     default:
-      return ALETHEIA_SHARE_URL;
+      return url;
   }
 }
 
@@ -5832,6 +5875,8 @@ export function AletheiaApp({
   const authPromptSessionIdRef = useRef<string | null>(null);
   const authPromptActiveIdRef = useRef<string | null>(null);
   const authPromptTimeoutRef = useRef<number | null>(null);
+  const reminderPromptActiveIdRef = useRef<string | null>(null);
+  const reminderPromptTimeoutRef = useRef<number | null>(null);
   const refreshChallengeCircles = () => {
     setChallengeCircleRefreshKey((value) => value + 1);
   };
@@ -6403,9 +6448,12 @@ export function AletheiaApp({
     }
 
     const isAuthPrompt = authPromptActiveIdRef.current === closingNotice.id;
+    const isReminderPrompt = reminderPromptActiveIdRef.current === closingNotice.id;
     if (isAuthPrompt) {
       authPromptActiveIdRef.current = null;
-      if (closeReason !== "cta") {
+      // A timeout means the person never answered the toast; it must not lock account
+      // prompts for days. Only an explicit dismissal earns a cooldown.
+      if (closeReason === "manual") {
         const nextDismissCount = authPromptState.dismissCount + 1;
         const cooldownUntil = new Date(Date.now() + authPromptCooldownMs(nextDismissCount)).toISOString();
         updateAuthPromptState((current) => ({
@@ -6417,7 +6465,13 @@ export function AletheiaApp({
       trackClientEvent("auth_prompt_dismissed", {
         prompt_reason: authPromptState.lastReason,
         close_reason: closeReason,
-        dismiss_count: authPromptState.dismissCount + (closeReason === "cta" ? 0 : 1),
+        dismiss_count: authPromptState.dismissCount + (closeReason === "manual" ? 1 : 0),
+      });
+    }
+    if (isReminderPrompt) {
+      reminderPromptActiveIdRef.current = null;
+      trackClientEvent("notification_prompt_dismissed", {
+        close_reason: closeReason,
       });
     }
 
@@ -6646,7 +6700,7 @@ export function AletheiaApp({
     return true;
   }, [announceWorkflow, authPromptState.cooldownUntil, authPromptState.lastShownSessionId, authPromptState.recentShownAt, authStatus, closeWorkflowNotice, showOnboarding, ts, updateAuthPromptState, user]);
 
-  const scheduleSignInPrompt = useCallback((reason: AuthPromptReason, metadata: AnalyticsMetadata = {}, delayMs = 2200) => {
+  const scheduleSignInPrompt = useCallback((reason: AuthPromptReason, metadata: AnalyticsMetadata = {}, delayMs = 2200, options?: { bypassMinEngagement?: boolean }) => {
     if (typeof window === "undefined" || user) {
       return;
     }
@@ -6656,9 +6710,55 @@ export function AletheiaApp({
     }
     authPromptTimeoutRef.current = window.setTimeout(() => {
       authPromptTimeoutRef.current = null;
-      void maybeShowSignInPrompt(reason, metadata);
+      // Every caller triggers this immediately after a value moment (answer, save, track),
+      // so do not suppress the prompt just because the session is still young.
+      void maybeShowSignInPrompt(reason, metadata, { bypassMinEngagement: options?.bypassMinEngagement ?? true });
     }, delayMs);
   }, [maybeShowSignInPrompt, user]);
+
+  function maybeShowReminderPrompt() {
+    if (typeof window === "undefined" || !user || notificationsEnabled || notificationPermission === "denied" || !notificationsConfigured) {
+      return false;
+    }
+    if (reminderPromptActiveIdRef.current !== null || !canShowReminderPrompt()) {
+      return false;
+    }
+    markReminderPromptShown();
+    trackClientEvent("notification_prompt_shown", {
+      reason: "post_answer",
+      channel: isNativePushShell() ? "native" : "web",
+    });
+    const promptId = announceWorkflow(
+      ts("labels.notifications"),
+      ts("notificationPromptBody"),
+      "info",
+      {
+        label: ts("enableNotifications"),
+        onClick: () => {
+          reminderPromptActiveIdRef.current = null;
+          trackClientEvent("notification_prompt_cta_clicked", { reason: "post_answer" });
+          closeWorkflowNotice("cta");
+          void enableNotifications();
+        },
+      }
+    );
+    reminderPromptActiveIdRef.current = promptId;
+    return true;
+  }
+
+  function scheduleReminderPrompt(delayMs = 7200) {
+    if (typeof window === "undefined" || !user) {
+      return;
+    }
+    if (reminderPromptTimeoutRef.current !== null) {
+      window.clearTimeout(reminderPromptTimeoutRef.current);
+      reminderPromptTimeoutRef.current = null;
+    }
+    reminderPromptTimeoutRef.current = window.setTimeout(() => {
+      reminderPromptTimeoutRef.current = null;
+      void maybeShowReminderPrompt();
+    }, delayMs);
+  }
 
   const promptSignInForNotifications = useCallback(() => {
     trackClientEvent("gate_hit_notifications", {
@@ -6872,10 +6972,23 @@ export function AletheiaApp({
   }, []);
 
   useEffect(() => {
+    const currentId = workflowNotice?.id ?? null;
+    if (authPromptActiveIdRef.current !== null && authPromptActiveIdRef.current !== currentId) {
+      authPromptActiveIdRef.current = null;
+    }
+    if (reminderPromptActiveIdRef.current !== null && reminderPromptActiveIdRef.current !== currentId) {
+      reminderPromptActiveIdRef.current = null;
+    }
+  }, [workflowNotice]);
+
+  useEffect(() => {
     if (!workflowNotice) {
       return;
     }
-    const timeout = window.setTimeout(() => closeWorkflowNotice("timeout"), 6500);
+    const isPromptNotice =
+      authPromptActiveIdRef.current === workflowNotice.id ||
+      reminderPromptActiveIdRef.current === workflowNotice.id;
+    const timeout = window.setTimeout(() => closeWorkflowNotice("timeout"), isPromptNotice ? 15000 : 6500);
     return () => window.clearTimeout(timeout);
   }, [closeWorkflowNotice, workflowNotice]);
 
@@ -6884,6 +6997,10 @@ export function AletheiaApp({
       if (authPromptTimeoutRef.current !== null) {
         window.clearTimeout(authPromptTimeoutRef.current);
         authPromptTimeoutRef.current = null;
+      }
+      if (reminderPromptTimeoutRef.current !== null) {
+        window.clearTimeout(reminderPromptTimeoutRef.current);
+        reminderPromptTimeoutRef.current = null;
       }
     };
   }, []);
@@ -9816,13 +9933,14 @@ function startFirstRunGuestFlow() {
   async function shareAletheia(channel: ShareChannel, placement: string) {
     trackClientEvent("share_started", { channel, placement });
     trackClientEvent("app_shared", { channel, placement });
+    const shareUrl = aletheiaShareUrl(placement, channel);
     const shareText = ts('share.accountShareBody');
     if (channel === "native" && navigator.share) {
       try {
         await navigator.share({
           title: "Aletheia",
           text: shareText,
-          url: ALETHEIA_SHARE_URL,
+          url: shareUrl,
         });
         setStatusMessage(ts('status.shareSheetOpened'));
         announceWorkflow(ts('notifications.shareSheetOpened'), ts('notifications.shareSheetOpenedBody'), "success");
@@ -9836,17 +9954,17 @@ function startFirstRunGuestFlow() {
 
     if (channel === "copy" || channel === "native") {
       try {
-        await navigator.clipboard.writeText(ALETHEIA_SHARE_URL);
+        await navigator.clipboard.writeText(shareUrl);
         setStatusMessage(ts('status.linkCopied'));
         announceWorkflow(ts('notifications.linkCopied'), ts('notifications.linkCopiedBody'), "success");
       } catch {
-        setStatusMessage(ALETHEIA_SHARE_URL);
+        setStatusMessage(shareUrl);
         announceWorkflow(ts('notifications.copyUnavailable'), ts('notifications.copyUnavailableBody'), "warning");
       }
       return;
     }
 
-    window.open(sharePlatformUrl(channel), "_blank", "noopener,noreferrer");
+    window.open(sharePlatformUrl(channel, shareUrl), "_blank", "noopener,noreferrer");
     setStatusMessage(ts('status.shareSheetOpened'));
     announceWorkflow(ts('notifications.shareSheetOpened'), ts('notifications.shareSheetOpenedBody'), "success");
   }
@@ -11211,6 +11329,8 @@ function startFirstRunGuestFlow() {
           used_openai: Boolean(data.usedOpenAI),
           persisted: Boolean(data.persisted),
         });
+      } else {
+        scheduleReminderPrompt();
       }
     } catch (error) {
       if (requestController.signal.aborted || requestId !== chatRequestSequenceRef.current || (error instanceof DOMException && error.name === "AbortError")) {
@@ -11251,6 +11371,8 @@ function startFirstRunGuestFlow() {
           used_openai: false,
           persisted: false,
         });
+      } else {
+        scheduleReminderPrompt();
       }
     } finally {
       if (requestId === chatRequestSequenceRef.current) {
@@ -13898,7 +14020,10 @@ function startFirstRunGuestFlow() {
                       onFeedback={(value) => recordAnswerFeedback(value, "answer")}
                       onMeaningfulOutcome={recordMeaningfulOutcome}
                       onReturnLater={createGentleReturnPath}
-                      onRequestSignIn={() => startWelcomeAuthFlow("login")}
+                      onRequestSignIn={() => {
+                        trackClientEvent("auth_prompt_cta_clicked", { prompt_reason: "inline_guest_answer", surface: "answer_card" });
+                        startWelcomeAuthFlow("login");
+                      }}
                       voiceTranscriptPreview={voiceTranscriptPreview}
                       signedIn={Boolean(user)}
                       theme={theme}
