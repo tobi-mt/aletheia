@@ -8534,8 +8534,16 @@ export function AletheiaApp({
 
         let refreshing = false;
         let visibilityListener: (() => void) | null = null;
+        let controllerRefreshArmed = Boolean(navigator.serviceWorker.controller);
         const handleControllerChange = () => {
           if (refreshing) {
+            return;
+          }
+          if (!controllerRefreshArmed) {
+            // First install: the worker that just claimed this page is the one
+            // that served the current assets, so a refresh would only bounce
+            // the visitor and discard their entry state.
+            controllerRefreshArmed = true;
             return;
           }
           if (readRefreshAttemptedBuild() === BUILD_ID) {

@@ -22,7 +22,10 @@ test("the site ships a server-rendered landing layer above the app gate", async 
   assert.match(shell, /entryMode === "landing" \? \(/);
   assert.match(shell, /<LandingPage[\s\S]{0,120}onContinueAsGuest=\{enterAsGuest\}[\s\S]{0,80}onOpenApp=\{enterApp\}/);
   assert.match(shell, /NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1" \|\| Capacitor\.isNativePlatform\(\)/);
-  assert.match(shell, /function applyGuestEntry\(\)[\s\S]{0,400}ONBOARDING_PROGRESS_STORAGE_KEY, "guest"[\s\S]{0,200}FIRST_RUN_GATE_COMPLETE_STORAGE_KEY, "yes"/);
+  assert.match(shell, /function applyGuestEntry\(\)[\s\S]{0,500}ONBOARDING_PROGRESS_STORAGE_KEY, "guest"[\s\S]{0,220}FIRST_RUN_GATE_COMPLETE_STORAGE_KEY, "yes"/);
+  assert.match(shell, /APP_ENTRY_SESSION_KEY = "aletheia_app_entry"/);
+  assert.match(shell, /function markAppEntrySession\(\)[\s\S]{0,260}sessionStorage\.setItem\(APP_ENTRY_SESSION_KEY, "1"\)/);
+  assert.match(shell, /sessionStorage\.getItem\(APP_ENTRY_SESSION_KEY\) === "1"/);
   assert.match(shell, /window\.addEventListener\(ENTRY_MODE_CHANGE_EVENT, callback\)/);
   assert.match(landing, /data-site-landing/);
   assert.match(landing, /<h1[^>]*>[\s\S]{0,180}Aletheia: Scripture-grounded counsel for your money, work, and\s+next-step decisions\./);
@@ -77,6 +80,22 @@ test("visible privacy and discernment boundaries are on the landing page and gat
   assert.match(landing, /explicit permission/);
   assert.match(gate, /labels\.welcomeGatePrivacy/);
   assert.match(gate, /labels\.welcomeGatePricing/);
+});
+
+test("first-time service worker install does not reload a visitor out of the app entry", async () => {
+  const app = await read("src/components/aletheia-app.tsx");
+  const updateBlock = app.slice(
+    app.indexOf("async function resetStaleBuildState()"),
+    app.indexOf('navigator.serviceWorker.removeEventListener("controllerchange"')
+  );
+
+  assert.match(updateBlock, /let controllerRefreshArmed = Boolean\(navigator\.serviceWorker\.controller\)/);
+  assert.match(updateBlock, /if \(!controllerRefreshArmed\) \{[\s\S]{0,320}controllerRefreshArmed = true;[\s\S]{0,80}return;/);
+  assert.ok(
+    updateBlock.indexOf("if (!controllerRefreshArmed)") <
+      updateBlock.indexOf("trackClientEvent(\"app_update_overlay_shown\""),
+    "The first-install guard must run before the update overlay and reload path"
+  );
 });
 
 test("the mobile gate leads with the guest path and tucks account options behind a disclosure", async () => {

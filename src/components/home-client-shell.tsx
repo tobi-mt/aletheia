@@ -32,6 +32,15 @@ const FIRST_PAINT_FALLBACK_MS = 120;
 const FIRST_RUN_GATE_COMPLETE_STORAGE_KEY = "aletheia_first_run_gate_complete";
 const ONBOARDING_PROGRESS_STORAGE_KEY = "aletheia_onboarding_progress";
 const FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY = "aletheia_first_run_language_picked";
+const APP_ENTRY_SESSION_KEY = "aletheia_app_entry";
+
+function markAppEntrySession() {
+  try {
+    window.sessionStorage.setItem(APP_ENTRY_SESSION_KEY, "1");
+  } catch {
+    // Entry still works if session storage is unavailable.
+  }
+}
 
 function applyGuestEntry() {
   try {
@@ -42,6 +51,7 @@ function applyGuestEntry() {
   } catch {
     // Guest onboarding can still continue in-memory if storage is unavailable.
   }
+  markAppEntrySession();
 }
 
 function shouldOpenAppDirectly() {
@@ -74,6 +84,7 @@ function shouldOpenAppDirectly() {
     }
     const storage = window.localStorage;
     if (
+      window.sessionStorage.getItem(APP_ENTRY_SESSION_KEY) === "1" ||
       storage.getItem("aletheia_post_sign_out_welcome") === "yes" ||
       storage.getItem("aletheia_onboarding_complete") === "yes" ||
       storage.getItem(FIRST_RUN_GATE_COMPLETE_STORAGE_KEY) === "yes" ||
@@ -207,6 +218,9 @@ export default function HomeClientShell() {
       if (enter === "guest") {
         applyGuestEntry();
       }
+      if (enter === "app") {
+        markAppEntrySession();
+      }
       if (enter === "guest" || enter === "app" || shouldOpenAppDirectly()) {
         if (enter === "guest" || enter === "app") {
           params.delete("enter");
@@ -236,6 +250,7 @@ export default function HomeClientShell() {
   }
 
   function enterApp() {
+    markAppEntrySession();
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get("enter") === "app") {
