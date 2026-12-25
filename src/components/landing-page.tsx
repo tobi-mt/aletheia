@@ -100,7 +100,7 @@ function ReviewCard({ review }: { review: AppStoreReview }) {
       <p className="mt-1.5 text-sm leading-7 text-[#42584d]">
         &ldquo;{review.body}&rdquo;
       </p>
-      <footer className="mt-3 text-xs font-medium text-[#5f7368]">
+      <footer className="mt-3 text-xs font-medium text-[#52665b]">
         — {review.author}
         {dateLabel ? ` · ${dateLabel}` : ""}
         {review.version ? ` · v${review.version}` : ""}
@@ -204,7 +204,7 @@ export function LandingPage({
                     <input type="hidden" name="enter" value="guest" />
                     <button
                       type="submit"
-                      className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#203d33] px-6 text-base font-semibold text-[#f8f5e8] shadow-[0_12px_28px_rgba(32,61,51,0.22)] transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a6d24] sm:w-auto"
+                      className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#203d33] px-6 text-base font-semibold text-[#f8f5e8] shadow-[0_12px_28px_rgba(32,61,51,0.22)] transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765a17] sm:w-auto"
                     >
                       Continue without account
                       <ArrowRight size={17} aria-hidden="true" />
@@ -214,7 +214,7 @@ export function LandingPage({
                     href={APP_STORE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-13 items-center justify-center rounded-full border border-[#b6c8bc] bg-white/75 px-6 text-base font-semibold text-[#203d33] transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a6d24]"
+                    className="inline-flex min-h-13 items-center justify-center rounded-full border border-[#b6c8bc] bg-white/75 px-6 text-base font-semibold text-[#203d33] transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765a17]"
                   >
                     Download on the App Store
                   </a>
@@ -224,7 +224,7 @@ export function LandingPage({
               <p className="mt-4 text-sm font-medium leading-6 text-[#4a5f55]">
                 {PRICING_ANCHOR}
               </p>
-              <p className="mt-2 text-sm leading-6 text-[#5f7368]">
+              <p className="mt-2 text-sm leading-6 text-[#52665b]">
                 No pressure: try Aletheia as a guest before creating an
                 account.{" "}
                 <button
@@ -316,7 +316,7 @@ export function LandingPage({
         >
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 Is it for me?
               </p>
               <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -353,7 +353,7 @@ export function LandingPage({
         <section id="features" className="scroll-mt-24 py-16 lg:py-20">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 What you can do
               </p>
               <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -386,7 +386,7 @@ export function LandingPage({
               ))}
             </div>
 
-            <p className="mx-auto mt-8 max-w-3xl text-center text-sm leading-7 text-[#5f7368]">
+            <p className="mx-auto mt-8 max-w-3xl text-center text-sm leading-7 text-[#52665b]">
               Also inside Aletheia: gentle daily wisdom reminders, 11
               languages, and Counsel Circle for sharing decision summaries
               with people you trust.
@@ -487,7 +487,7 @@ export function LandingPage({
                   </li>
                 </ul>
                 <p className="text-sm">
-                  <Link
+                  <Link prefetch={false}
                     href="/privacy"
                     className="font-semibold text-[#fbf8ef] underline decoration-[#e1c776] underline-offset-4 hover:text-[#e1c776]"
                   >
@@ -509,7 +509,7 @@ export function LandingPage({
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="grid gap-6 lg:grid-cols-2">
               <article className="rounded-[1.75rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)] sm:p-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                   Reviews &amp; ratings
                 </p>
                 <h2
@@ -530,7 +530,7 @@ export function LandingPage({
                         <p className="text-sm font-semibold text-[#1d332a]">
                           {appStoreProof.rating.toFixed(1)} out of 5 on the App Store
                         </p>
-                        <p className="text-sm text-[#5f7368]">
+                        <p className="text-sm text-[#52665b]">
                           Based on {ratingCountLabel(appStoreProof.ratingCount)} · synced automatically
                         </p>
                       </>
@@ -539,7 +539,7 @@ export function LandingPage({
                         <p className="text-sm font-semibold text-[#1d332a]">
                           No App Store ratings yet
                         </p>
-                        <p className="text-sm text-[#5f7368]">
+                        <p className="text-sm text-[#52665b]">
                           Be the first to rate Aletheia on the App Store.
                         </p>
                       </>
@@ -574,13 +574,13 @@ export function LandingPage({
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                     Why I built Aletheia
                   </p>
                   <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a]">
                     Built by Tobi Ojekunle
                   </h2>
-                  <p className="mt-1 text-sm font-medium text-[#5f7368]">
+                  <p className="mt-1 text-sm font-medium text-[#52665b]">
                     Host and Founder of Mirror Talk
                   </p>
                   <p className="mt-4 text-sm leading-7 text-[#4a5f55]">
@@ -591,7 +591,7 @@ export function LandingPage({
                     discerned.
                   </p>
                   <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-                    <Link
+                    <Link prefetch={false}
                       href="/about"
                       className="inline-flex items-center gap-1.5 text-[#203d33] underline decoration-[#9bae9f] underline-offset-4 hover:text-[#12271f]"
                     >
@@ -602,7 +602,7 @@ export function LandingPage({
                       href={FOUNDER_ABOUT_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[#5f7368] underline decoration-[#b7c7bc] underline-offset-4 hover:text-[#203d33]"
+                      className="text-[#52665b] underline decoration-[#b7c7bc] underline-offset-4 hover:text-[#203d33]"
                     >
                       Mirror Talk profile
                     </a>
@@ -639,7 +639,7 @@ export function LandingPage({
         <section className="bg-[#f7f6f0] py-14">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-5 sm:px-8 md:flex-row md:items-center">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 Comparing options?
               </p>
               <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a] sm:text-3xl">
@@ -651,7 +651,7 @@ export function LandingPage({
                 read answers to common questions about Christian discernment.
               </p>
             </div>
-            <Link
+            <Link prefetch={false}
               href="/christian-discernment-app"
               className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border border-[#b6c8bc] bg-white px-5 text-sm font-semibold text-[#203d33] transition hover:bg-[#eef2ef]"
             >
@@ -663,7 +663,7 @@ export function LandingPage({
 
         <section className="py-16 lg:py-20">
           <div className="mx-auto max-w-4xl px-5 text-center sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Start where you are
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.035em] text-[#1d332a] text-balance sm:text-4xl">
@@ -677,7 +677,7 @@ export function LandingPage({
               <button
                 type="button"
                 onClick={onContinueAsGuest}
-                className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#203d33] px-6 text-base font-semibold text-[#f8f5e8] shadow-[0_12px_28px_rgba(32,61,51,0.2)] transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a6d24] sm:w-auto"
+                className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#203d33] px-6 text-base font-semibold text-[#f8f5e8] shadow-[0_12px_28px_rgba(32,61,51,0.2)] transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765a17] sm:w-auto"
               >
                 Start with your question
                 <ArrowRight size={17} aria-hidden="true" />
@@ -691,7 +691,7 @@ export function LandingPage({
                 Download on the App Store
               </a>
             </div>
-            <p className="mt-4 text-sm text-[#5f7368]">{PRICING_ANCHOR}</p>
+            <p className="mt-4 text-sm text-[#52665b]">{PRICING_ANCHOR}</p>
           </div>
         </section>
       </main>

@@ -22,7 +22,7 @@ export function PricingSection({
     >
       <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-20">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
             Simple, voluntary support
           </p>
           <Heading
@@ -47,13 +47,13 @@ export function PricingSection({
               key={tier.id}
               className="flex flex-col rounded-[1.5rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)]"
             >
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#765a17]">
                 Support Aletheia
               </p>
               <p className="mt-3 text-4xl font-semibold tracking-[-0.04em] text-[#1d332a]">
                 {tier.label}
               </p>
-              <p className="mt-1 text-sm font-medium text-[#5f7368]">
+              <p className="mt-1 text-sm font-medium text-[#52665b]">
                 one-time · optional
               </p>
               <p className="mt-4 text-sm leading-6 text-[#4a5f55]">
@@ -84,7 +84,7 @@ export function PricingSection({
             <button
               type="button"
               onClick={onStartFree}
-              className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#203d33] px-6 text-sm font-semibold text-[#f8f5e8] shadow-sm transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8a6d24]"
+              className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#203d33] px-6 text-sm font-semibold text-[#f8f5e8] shadow-sm transition hover:bg-[#2b4c3e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765a17]"
             >
               {ctaLabel}
             </button>

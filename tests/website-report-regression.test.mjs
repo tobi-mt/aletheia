@@ -4,6 +4,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { SPLASH_COPY, SPLASH_LANGUAGES } from "../src/lib/splash-copy.ts";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relativePath) => readFile(path.join(root, relativePath), "utf8");
 const exists = (relativePath) =>
@@ -86,6 +88,20 @@ test("visible privacy and discernment boundaries are on the landing page and gat
   assert.match(landing, /explicit permission/);
   assert.match(gate, /labels\.welcomeGatePrivacy/);
   assert.match(gate, /labels\.welcomeGatePricing/);
+});
+
+test("splash copy matches every locale without bundling full translations into the landing page", async () => {
+  const shell = await read("src/components/home-client-shell.tsx");
+
+  assert.doesNotMatch(shell, /@\/lib\/translations/);
+  assert.match(shell, /from "@\/lib\/splash-copy"/);
+
+  for (const code of SPLASH_LANGUAGES) {
+    const locale = JSON.parse(await read(`src/locales/${code}.json`));
+    assert.deepEqual(SPLASH_COPY[code].startupRecovery, locale.startupRecovery, `${code} startup recovery`);
+    assert.equal(SPLASH_COPY[code].appTagline, locale.labels.appTagline, `${code} tagline`);
+    assert.equal(SPLASH_COPY[code].loading, locale.labels.loading, `${code} loading label`);
+  }
 });
 
 test("first-time service worker install does not reload a visitor out of the app entry", async () => {

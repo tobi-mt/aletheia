@@ -77,7 +77,7 @@ export default function AboutPage() {
               />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 About Aletheia
               </p>
               <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.04em] text-[#183128] text-balance sm:text-5xl">
@@ -133,7 +133,7 @@ export default function AboutPage() {
 
         <section className="border-y border-[#d5dfd8] bg-[#f7f6f0] py-16 lg:py-20">
           <div className="mx-auto max-w-3xl px-5 sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Why I built Aletheia
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] sm:text-4xl">
@@ -176,7 +176,7 @@ export default function AboutPage() {
         <section className="py-16 lg:py-20">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="mx-auto max-w-3xl text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 What Aletheia is — and isn&rsquo;t
               </p>
               <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -239,7 +239,7 @@ export default function AboutPage() {
               subscription.
             </p>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
+              <Link prefetch={false}
                 href="/?enter=guest"
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f8f5e8] px-6 text-sm font-semibold text-[#203d33] transition hover:bg-white sm:w-auto"
               >

@@ -127,7 +127,7 @@ export default function ChristianDiscernmentAppPage() {
             }}
           />
           <div className="relative mx-auto max-w-4xl px-5 pb-10 pt-14 text-center sm:px-8 lg:pt-20">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Christian discernment app
             </p>
             <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.04em] text-[#183128] text-balance sm:text-5xl">
@@ -141,7 +141,7 @@ export default function ChristianDiscernmentAppPage() {
               instead of a subscription.
             </p>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
+              <Link prefetch={false}
                 href="/?enter=guest"
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#203d33] px-6 text-sm font-semibold text-[#f8f5e8] shadow-sm transition hover:bg-[#2b4c3e] sm:w-auto"
               >
@@ -162,7 +162,7 @@ export default function ChristianDiscernmentAppPage() {
 
         <section className="py-14 lg:py-18">
           <div className="mx-auto max-w-4xl px-5 sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Aletheia vs. subscription journaling apps
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -184,7 +184,7 @@ export default function ChristianDiscernmentAppPage() {
                   grounding, and privacy.
                 </caption>
                 <thead>
-                  <tr className="border-b border-[#d5dfd8] text-xs uppercase tracking-[0.14em] text-[#5f7368]">
+                  <tr className="border-b border-[#d5dfd8] text-xs uppercase tracking-[0.14em] text-[#52665b]">
                     <th scope="col" className="px-5 py-4 font-semibold">
                       Feature
                     </th>
@@ -221,7 +221,7 @@ export default function ChristianDiscernmentAppPage() {
                           <span>{row.aletheia}</span>
                         </span>
                       </td>
-                      <td className="px-5 py-4 align-top text-[#5f7368]">
+                      <td className="px-5 py-4 align-top text-[#52665b]">
                         <span className="flex gap-2">
                           <Minus
                             size={16}
@@ -236,7 +236,7 @@ export default function ChristianDiscernmentAppPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs leading-6 text-[#5f7368]">
+            <p className="mt-3 text-xs leading-6 text-[#52665b]">
               General category comparison, not a claim about any specific app.
               Features, privacy practices, and prices vary by provider.
             </p>
@@ -245,7 +245,7 @@ export default function ChristianDiscernmentAppPage() {
 
         <section className="border-y border-[#d5dfd8] bg-[#f7f6f0] py-14 lg:py-18">
           <div className="mx-auto max-w-4xl px-5 sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Christian discernment
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -273,7 +273,7 @@ export default function ChristianDiscernmentAppPage() {
 
         <section id="faq" className="scroll-mt-24 py-14 lg:py-18">
           <div className="mx-auto max-w-4xl px-5 sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Frequently asked questions
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl">
@@ -308,7 +308,7 @@ export default function ChristianDiscernmentAppPage() {
               subscription.
             </p>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
+              <Link prefetch={false}
                 href="/?enter=guest"
                 className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f8f5e8] px-6 text-sm font-semibold text-[#203d33] transition hover:bg-white sm:w-auto"
               >
@@ -325,15 +325,15 @@ export default function ChristianDiscernmentAppPage() {
               </a>
             </div>
             <p className="mt-5 text-sm text-[#d3e0d9]">
-              <Link href="/pricing" className="font-semibold underline underline-offset-4">
+              <Link prefetch={false} href="/pricing" className="font-semibold underline underline-offset-4">
                 See pricing
               </Link>{" "}
               ·{" "}
-              <Link href="/about" className="font-semibold underline underline-offset-4">
+              <Link prefetch={false} href="/about" className="font-semibold underline underline-offset-4">
                 About the founder
               </Link>{" "}
               ·{" "}
-              <Link href="/" className="font-semibold underline underline-offset-4">
+              <Link prefetch={false} href="/" className="font-semibold underline underline-offset-4">
                 Back to home
               </Link>
             </p>

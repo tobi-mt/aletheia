@@ -44,7 +44,7 @@ export default function PrivacyPolicyPage() {
     <main className="min-h-screen bg-[linear-gradient(180deg,#eef2ef_0%,#f7f4ed_100%)] px-6 py-12 text-slate-900">
       <article className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white/90 p-8 shadow-[0_24px_80px_rgba(15,23,42,0.08)] backdrop-blur">
         <header className="space-y-4 border-b border-slate-200 pb-8">
-          <Link
+          <Link prefetch={false}
             href="/"
             className="inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4"
           >

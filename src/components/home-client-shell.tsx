@@ -9,13 +9,15 @@ import {
   FALLBACK_APP_STORE_PROOF,
   type AppStoreProof,
 } from "@/lib/app-store-proof";
-import { getTranslation, loadTranslationsSync } from "@/lib/translations";
 import { NATIVE_WEB_BUNDLE, installNativeWebFetchProxy } from "@/lib/native-web";
+import {
+  SPLASH_COPY,
+  SPLASH_LANGUAGES,
+  type SplashLanguage,
+} from "@/lib/splash-copy";
 import { traceStartup, traceStartupError } from "@/lib/startup-trace";
 
-type SplashLanguage = "en" | "es" | "fr" | "de" | "pt" | "yo" | "ig" | "ha" | "tl" | "ar" | "hi";
-
-const supportedSplashLanguages = new Set<SplashLanguage>(["en", "es", "fr", "de", "pt", "yo", "ig", "ha", "tl", "ar", "hi"]);
+const supportedSplashLanguages = new Set<SplashLanguage>(SPLASH_LANGUAGES);
 const LazyAletheiaApp = dynamic(
   async () => {
     traceStartup("home-client-shell:aletheia-app-import:start");
@@ -209,9 +211,9 @@ export default function HomeClientShell({
   const bootGateLoggedRef = useRef(false);
   const fontsReadyLoggedRef = useRef(false);
   const paintReadyLoggedRef = useRef(false);
-  const splashTranslations = loadTranslationsSync(splashLanguage);
-  const appTagline = String(getTranslation(splashTranslations, "labels.appTagline", "Curated wisdom, translation-aware."));
-  const loadingLabel = String(getTranslation(splashTranslations, "labels.loading", "Loading…"));
+  const splashCopy = SPLASH_COPY[splashLanguage] ?? SPLASH_COPY.en;
+  const appTagline = splashCopy.appTagline;
+  const loadingLabel = splashCopy.loading;
 
   useLayoutEffect(() => {
     traceStartup("home-client-shell:first-commit", {
@@ -503,17 +505,17 @@ export default function HomeClientShell({
               priority
             />
             <h1 className="mt-6 text-xl tracking-[-0.025em] text-[#203d33]">
-              {String(getTranslation(splashTranslations, "startupRecovery.title", "Aletheia needs a fresh start"))}
+              {splashCopy.startupRecovery.title}
             </h1>
             <p className="mt-2 text-sm leading-6 text-[#50665c]">
-              {String(getTranslation(splashTranslations, "startupRecovery.body", "Your information is safe. Reload the app to continue."))}
+              {splashCopy.startupRecovery.body}
             </p>
             <button
               type="button"
               className="mt-6 min-h-12 w-full rounded-full bg-[#284c3f] px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(40,76,63,0.22)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#b99b4b]"
               onClick={() => window.location.reload()}
             >
-              {String(getTranslation(splashTranslations, "startupRecovery.reload", "Reload Aletheia"))}
+              {splashCopy.startupRecovery.reload}
             </button>
           </section>
         </main>

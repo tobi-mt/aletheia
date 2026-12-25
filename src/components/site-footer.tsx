@@ -59,7 +59,7 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2.5 text-[#4a5f55]">
               {FOOTER_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link
+                  <Link prefetch={false}
                     href={link.href}
                     className="hover:text-[#12271f] hover:underline hover:underline-offset-4"
                   >
@@ -80,7 +80,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-[#d5dfd8]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs text-[#5f7368] sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs text-[#52665b] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <p>© 2026 Aletheia · Built by Tobi Ojekunle</p>
           <p>Private by default · No data selling · No third-party ads</p>
         </div>

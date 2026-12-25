@@ -88,7 +88,7 @@ export default async function PricingPage() {
             }}
           />
           <div className="relative mx-auto max-w-4xl px-5 pb-10 pt-14 text-center sm:px-8 lg:pt-20">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
               Pricing
             </p>
             <h1 className="mt-3 text-4xl font-semibold leading-[1.05] tracking-[-0.04em] text-[#183128] text-balance sm:text-5xl">
@@ -114,7 +114,7 @@ export default async function PricingPage() {
         <section className="py-16 lg:py-20">
           <div className="mx-auto grid max-w-6xl gap-10 px-5 sm:px-8 lg:grid-cols-[0.95fr_1.05fr] lg:items-start">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 What support helps fund
               </p>
               <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] sm:text-4xl">
@@ -126,7 +126,7 @@ export default async function PricingPage() {
                 available to others.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link
+                <Link prefetch={false}
                   href="/?enter=guest"
                   className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#203d33] px-5 text-sm font-semibold text-[#f8f5e8] transition hover:bg-[#2b4c3e]"
                 >
@@ -153,7 +153,7 @@ export default async function PricingPage() {
                   <Check
                     size={18}
                     aria-hidden="true"
-                    className="mt-1 shrink-0 text-[#8a6d24]"
+                    className="mt-1 shrink-0 text-[#765a17]"
                   />
                   <p className="text-sm leading-7 text-[#42584d]">{item}</p>
                 </article>
@@ -165,7 +165,7 @@ export default async function PricingPage() {
         <section className="border-t border-[#d5dfd8] bg-[#f7f6f0] py-16 lg:py-20">
           <div className="mx-auto max-w-3xl px-5 sm:px-8">
             <div className="text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
                 Pricing questions
               </p>
               <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1d332a] sm:text-4xl">
@@ -187,11 +187,11 @@ export default async function PricingPage() {
                 </article>
               ))}
             </div>
-            <p className="mt-8 text-center text-sm text-[#5f7368]">
+            <p className="mt-8 text-center text-sm text-[#52665b]">
               Tiers shown:{" "}
               {SUPPORT_TIERS.map((tier) => tier.label).join(", ")} — one-time,
               optional, no subscription.{" "}
-              <Link
+              <Link prefetch={false}
                 href="/privacy"
                 className="font-semibold text-[#203d33] underline underline-offset-4"
               >
