@@ -48,6 +48,9 @@ export const metadata: Metadata = {
   manifest: MANIFEST_URL,
   verification: {
     google: "GFhv3_mo4gc4vNS--bjygZY4er1NVVaC0dne_tQkZ5g",
+    other: {
+      "msvalidate.01": "C0C1ACB6C3ACEFCD7A662F1B05D9ED27",
+    },
   },
   robots: {
     index: true,
