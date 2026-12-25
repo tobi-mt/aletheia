@@ -176,7 +176,12 @@ export default function ChristianDiscernmentAppPage() {
               time to work. If it helps, support it once.
             </p>
 
-            <div className="mt-8 overflow-x-auto rounded-[1.5rem] border border-[#d5dfd8] bg-white/85 shadow-[0_16px_44px_rgba(32,61,51,0.06)]">
+            <div
+              role="region"
+              aria-label="Aletheia comparison table"
+              tabIndex={0}
+              className="mt-8 overflow-x-auto rounded-[1.5rem] border border-[#d5dfd8] bg-white/85 shadow-[0_16px_44px_rgba(32,61,51,0.06)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#765a17]"
+            >
               <table className="w-full min-w-[640px] border-collapse text-left text-sm">
                 <caption className="sr-only">
                   Comparison of Aletheia and typical subscription journaling
