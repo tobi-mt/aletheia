@@ -46,6 +46,9 @@ export const metadata: Metadata = {
   creator: FOUNDER_NAME,
   publisher: SITE_NAME,
   manifest: MANIFEST_URL,
+  verification: {
+    google: "GFhv3_mo4gc4vNS--bjygZY4er1NVVaC0dne_tQkZ5g",
+  },
   robots: {
     index: true,
     follow: true,
