@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 import {
   APP_STORE_DEVELOPER_URL,
   APP_STORE_URL,
+  DEFAULT_OG_IMAGE,
   FOUNDER_ABOUT_URL,
   FOUNDER_LEGAL_NAME,
   MIRROR_TALK_URL,
@@ -18,7 +19,7 @@ import { aboutStructuredData } from "@/lib/structured-data";
 
 const title = "About Aletheia & Founder Tobi Ojekunle | Christian Wisdom App";
 const description =
-  "Meet Tobi Ojekunle, host and founder of Mirror Talk and builder of Aletheia, and read why he built a Scripture-grounded Christian wisdom app for money, work, and next-step decisions.";
+  "Meet Tobi Ojekunle, host and founder of Mirror Talk and builder of Aletheia, and why he built a Scripture-grounded Christian wisdom app.";
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -31,20 +32,18 @@ export const metadata: Metadata = {
     siteName: "Aletheia",
     locale: "en_US",
     type: "profile",
-    images: [
-      {
-        url: "/landing/tobi-ojekunle.jpg",
-        width: 933,
-        height: 1400,
-        alt: "Portrait of Tobi Ojekunle, host and founder of Mirror Talk and builder of Aletheia.",
-      },
-    ],
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title,
     description,
-    images: ["/landing/tobi-ojekunle.jpg"],
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE.url,
+        alt: DEFAULT_OG_IMAGE.alt,
+      },
+    ],
   },
 };
 

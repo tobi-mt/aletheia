@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   HeartHandshake,
   LockKeyhole,
   MessageCircleMore,
@@ -24,6 +25,7 @@ import {
 import {
   APP_STORE_URL,
   FOUNDER_ABOUT_URL,
+  HOME_FAQS,
   PRICING_ANCHOR,
   TRUST_DISCLAIMER,
   TRUST_PRIVACY,
@@ -658,6 +660,46 @@ export function LandingPage({
               Compare Aletheia
               <ArrowRight size={16} aria-hidden="true" />
             </Link>
+          </div>
+        </section>
+
+        <section
+          id="faq"
+          className="scroll-mt-24 border-y border-[#d5dfd8] bg-[#f7f6f0] py-16 lg:py-20"
+          aria-labelledby="home-faq-title"
+        >
+          <div className="mx-auto max-w-4xl px-5 sm:px-8">
+            <div className="text-center">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#765a17]">
+                Common questions
+              </p>
+              <h2
+                id="home-faq-title"
+                className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.03em] text-[#1d332a] text-balance sm:text-4xl"
+              >
+                Before you begin.
+              </h2>
+            </div>
+            <div className="mt-8 space-y-3">
+              {HOME_FAQS.map((item) => (
+                <details
+                  key={item.question}
+                  className="group rounded-[1.35rem] border border-[#d5dfd8] bg-white/85 p-0 open:bg-white"
+                >
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-base font-semibold text-[#1d332a] marker:hidden [&::-webkit-details-marker]:hidden sm:text-lg">
+                    <span>{item.question}</span>
+                    <ChevronDown
+                      size={18}
+                      aria-hidden="true"
+                      className="shrink-0 text-[#52665b] transition group-open:rotate-180"
+                    />
+                  </summary>
+                  <p className="px-5 pb-5 text-sm leading-7 text-[#52665b]">
+                    {item.answer}
+                  </p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
 

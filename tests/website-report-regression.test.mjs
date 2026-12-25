@@ -273,6 +273,51 @@ test("structured data describes the organization, product offers, founder, and F
   assert.match(compare, /<details/);
 });
 
+test("social cards, description lengths, alternates, and FAQ schema are complete", async () => {
+  const layout = await read("src/app/layout.tsx");
+  const site = await read("src/lib/site.ts");
+  const pageFiles = [
+    "src/app/about/page.tsx",
+    "src/app/pricing/page.tsx",
+    "src/app/christian-discernment-app/page.tsx",
+    "src/app/privacy/page.tsx",
+  ];
+
+  assert.match(site, /url: "\/og\/aletheia-og\.jpg"/);
+  assert.match(site, /width: 1200/);
+  assert.match(site, /height: 630/);
+  assert.ok(await exists("public/og/aletheia-og.jpg"), "OG image is missing");
+  assert.ok((await stat(path.join(root, "public/og/aletheia-og.jpg"))).size > 30_000);
+  assert.match(layout, /images: \[DEFAULT_OG_IMAGE\]/);
+  assert.match(layout, /twitter:[\s\S]{0,300}DEFAULT_OG_IMAGE\.url/);
+  assert.match(layout, /rel="alternate"[\s\S]{0,120}href="\/llms\.txt"/);
+
+  for (const file of pageFiles) {
+    const source = await read(file);
+    assert.match(source, /DEFAULT_OG_IMAGE/, `${file} social image`);
+    assert.match(source, /images: \[DEFAULT_OG_IMAGE\]/, `${file} meta image`);
+  }
+
+  const siteDescription = site.match(/export const SITE_DESCRIPTION =\s*\n\s*"([^"]+)"/)?.[1];
+  assert.ok(siteDescription && siteDescription.length <= 160, "Home description length");
+  for (const file of ["src/app/about/page.tsx", "src/app/christian-discernment-app/page.tsx"]) {
+    const source = await read(file);
+    const description = source.match(/const description =\s*\n\s*"([^"]+)"/)?.[1];
+    assert.ok(description && description.length <= 160, `${file} description length`);
+  }
+
+  const pricing = await read("src/app/pricing/page.tsx");
+  assert.match(pricing, /<JsonLd data=\{faqStructuredData\(pricingFaqs\)\} \/>/);
+  assert.match(pricing, /breadcrumbStructuredData\(\[[\s\S]{0,160}Pricing/);
+
+  const home = await read("src/app/page.tsx");
+  const landing = await read("src/components/landing-page.tsx");
+  assert.match(home, /<JsonLd data=\{faqStructuredData\(HOME_FAQS\)\} \/>/);
+  assert.match(landing, /id="faq"/);
+  assert.match(landing, /HOME_FAQS\.map/);
+  assert.match(landing, /<details/);
+});
+
 test("about, rating proof, and founder story stay honest and sync automatically", async () => {
   const landing = await read("src/components/landing-page.tsx");
   const about = await read("src/app/about/page.tsx");

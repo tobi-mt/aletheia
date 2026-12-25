@@ -4,6 +4,7 @@ import Script from "next/script";
 import "./globals.css";
 import { MANIFEST_URL } from "@/lib/build-version";
 import {
+  DEFAULT_OG_IMAGE,
   FOUNDER_NAME,
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -62,14 +63,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     locale: "en_US",
     type: "website",
-    images: [
-      {
-        url: "/brand/aletheia-app-icon-512.png",
-        width: 512,
-        height: 512,
-        alt: "Aletheia app icon: a stylized letter A with a leaf on a pale green background",
-      },
-    ],
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
@@ -77,8 +71,8 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
     images: [
       {
-        url: "/brand/aletheia-app-icon-512.png",
-        alt: "Aletheia app icon: a stylized letter A with a leaf on a pale green background",
+        url: DEFAULT_OG_IMAGE.url,
+        alt: DEFAULT_OG_IMAGE.alt,
       },
     ],
   },
@@ -132,6 +126,12 @@ export default function RootLayout({
       style={{ backgroundColor: "#eef2ef" }}
     >
       <head>
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="Aletheia LLM source guide"
+        />
         <Script
           id="aletheia-entry-hint"
           strategy="beforeInteractive"

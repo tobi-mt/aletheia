@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DEFAULT_OG_IMAGE, SITE_URL } from "@/lib/site";
 
 const supportEmail =
   process.env.NEXT_PUBLIC_ALETHEIA_SUPPORT_CONTACT_EMAIL ||
@@ -9,18 +10,33 @@ const supportEmail =
 const supportUrl =
   process.env.NEXT_PUBLIC_ALETHEIA_SUPPORT_URL || `mailto:${supportEmail}`;
 
+const privacyTitle = "Privacy Policy | Aletheia";
+const privacyDescription =
+  "Read Aletheia's privacy policy: what we collect, how we use it, AI features, first-party analytics, and your privacy controls.";
+
 export const metadata: Metadata = {
-  title: { absolute: "Privacy Policy | Aletheia" },
-  description:
-    "Read Aletheia's privacy policy: what we collect, how we use it, AI features, first-party analytics, and your privacy controls.",
+  title: { absolute: privacyTitle },
+  description: privacyDescription,
   alternates: { canonical: "/privacy" },
   openGraph: {
-    title: "Privacy Policy | Aletheia",
-    description:
-      "Read Aletheia's privacy policy: what we collect, how we use it, AI features, first-party analytics, and your privacy controls.",
-    url: "https://aletheia.mirrortalkpodcast.com/privacy",
+    title: privacyTitle,
+    description: privacyDescription,
+    url: `${SITE_URL}/privacy`,
     siteName: "Aletheia",
+    locale: "en_US",
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: privacyTitle,
+    description: privacyDescription,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE.url,
+        alt: DEFAULT_OG_IMAGE.alt,
+      },
+    ],
   },
 };
 

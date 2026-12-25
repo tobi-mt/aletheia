@@ -7,11 +7,16 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import {
   APP_STORE_URL,
+  DEFAULT_OG_IMAGE,
   PRICING_ANCHOR,
   SITE_URL,
   SUPPORT_TIERS,
 } from "@/lib/site";
-import { productStructuredData } from "@/lib/structured-data";
+import {
+  breadcrumbStructuredData,
+  faqStructuredData,
+  productStructuredData,
+} from "@/lib/structured-data";
 import { getAppStoreProof } from "@/lib/app-store-proof";
 
 // Keep the product schema's App Store rating in sync with the homepage.
@@ -32,11 +37,18 @@ export const metadata: Metadata = {
     siteName: "Aletheia",
     locale: "en_US",
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title,
     description,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE.url,
+        alt: DEFAULT_OG_IMAGE.alt,
+      },
+    ],
   },
 };
 
@@ -75,6 +87,13 @@ export default async function PricingPage() {
   return (
     <div className="min-h-dvh bg-[#eef2ef] text-[#1d2c26]">
       <JsonLd data={productStructuredData(appStoreProof)} />
+      <JsonLd data={faqStructuredData(pricingFaqs)} />
+      <JsonLd
+        data={breadcrumbStructuredData([
+          { name: "Home", path: "/" },
+          { name: "Pricing", path: "/pricing" },
+        ])}
+      />
       <SiteHeader />
 
       <main id="main-content">

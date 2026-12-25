@@ -4,7 +4,7 @@ import { ArrowRight, Check, Minus } from "lucide-react";
 import { JsonLd } from "@/components/json-ld";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { APP_STORE_URL, SITE_URL } from "@/lib/site";
+import { APP_STORE_URL, DEFAULT_OG_IMAGE, SITE_URL } from "@/lib/site";
 import {
   breadcrumbStructuredData,
   faqStructuredData,
@@ -12,7 +12,7 @@ import {
 
 const title = "Christian Discernment App for Decisions | Aletheia";
 const description =
-  "Compare Aletheia, a free-to-install Christian discernment app with one-time support tiers ($1.99–$8.99), decision tracking, and Scripture grounding, with subscription journaling apps.";
+  "Compare Aletheia's free install, optional one-time support ($1.99–$8.99), decision tracking, and Scripture grounding with subscription journaling apps.";
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -25,11 +25,18 @@ export const metadata: Metadata = {
     siteName: "Aletheia",
     locale: "en_US",
     type: "article",
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title,
     description,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE.url,
+        alt: DEFAULT_OG_IMAGE.alt,
+      },
+    ],
   },
 };
 
