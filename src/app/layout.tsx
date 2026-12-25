@@ -3,6 +3,13 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { MANIFEST_URL } from "@/lib/build-version";
+import {
+  FOUNDER_NAME,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,23 +21,64 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const nativeWebBundle = process.env.NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1";
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
-  ),
-  title: "Aletheia",
-  applicationName: "Aletheia",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "Christian wisdom app",
+    "Christian discernment app",
+    "Scripture-grounded counsel",
+    "Christian decision making",
+    "prayer journal",
+    "biblical wisdom",
+    "stewardship",
+    "seek God's will",
+  ],
+  authors: [{ name: FOUNDER_NAME, url: SITE_URL }],
+  creator: FOUNDER_NAME,
+  publisher: SITE_NAME,
   manifest: MANIFEST_URL,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   openGraph: {
-    title: "Aletheia",
-    siteName: "Aletheia",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    locale: "en_US",
     type: "website",
     images: [
       {
         url: "/brand/aletheia-app-icon-512.png",
         width: 512,
         height: 512,
-        alt: "Aletheia app icon",
+        alt: "Aletheia app icon: a stylized letter A with a leaf on a pale green background",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [
+      {
+        url: "/brand/aletheia-app-icon-512.png",
+        alt: "Aletheia app icon: a stylized letter A with a leaf on a pale green background",
       },
     ],
   },
@@ -84,6 +132,65 @@ export default function RootLayout({
       style={{ backgroundColor: "#eef2ef" }}
     >
       <head>
+        <Script
+          id="aletheia-entry-hint"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function () {
+                try {
+                  var root = document.documentElement;
+                  var nativeBuild = ${nativeWebBundle ? "true" : "false"};
+                  var nativeShell = nativeBuild || Boolean(
+                    window.Capacitor &&
+                    typeof window.Capacitor.isNativePlatform === "function" &&
+                    window.Capacitor.isNativePlatform()
+                  );
+                  if (nativeShell) {
+                    root.dataset.nativeShell = "1";
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  var params = new URLSearchParams(window.location.search);
+                  if (params.get("enter") === "guest" || params.get("enter") === "app") {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  if (params.has("challengeInvite") || params.has("counselInvite")) {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  var authState = params.get("auth") || "";
+                  if (authState.indexOf("google_") === 0 || authState.indexOf("apple_") === 0 || authState === "oauth_failed") {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  if (params.get("resetFirstRun") === "1" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  var storage = window.localStorage;
+                  if (
+                    storage.getItem("aletheia_post_sign_out_welcome") === "yes" ||
+                    storage.getItem("aletheia_onboarding_complete") === "yes" ||
+                    storage.getItem("aletheia_first_run_gate_complete") === "yes" ||
+                    storage.getItem("aletheia_onboarding_progress") === "guest"
+                  ) {
+                    root.dataset.appEntry = "1";
+                    return;
+                  }
+                  if (storage.getItem("aletheia_preferences") && storage.getItem("aletheia_first_run_language_picked") !== "yes") {
+                    root.dataset.appEntry = "1";
+                  }
+                } catch (error) {}
+              })();
+            `,
+          }}
+        />
         <Script
           id="aletheia-startup-error-hook"
           strategy="beforeInteractive"

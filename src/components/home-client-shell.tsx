@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { Component, startTransition, useEffect, useLayoutEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
+import { Capacitor } from "@capacitor/core";
+import { LandingPage } from "@/components/landing-page";
 import { getTranslation, loadTranslationsSync } from "@/lib/translations";
 import { NATIVE_WEB_BUNDLE, installNativeWebFetchProxy } from "@/lib/native-web";
 import { traceStartup, traceStartupError } from "@/lib/startup-trace";
@@ -27,6 +29,66 @@ const LazyAletheiaApp = dynamic(
 
 const STARTUP_TIMEOUT_MS = 30_000;
 const FIRST_PAINT_FALLBACK_MS = 120;
+const FIRST_RUN_GATE_COMPLETE_STORAGE_KEY = "aletheia_first_run_gate_complete";
+const ONBOARDING_PROGRESS_STORAGE_KEY = "aletheia_onboarding_progress";
+const FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY = "aletheia_first_run_language_picked";
+
+function applyGuestEntry() {
+  try {
+    window.localStorage.setItem(ONBOARDING_PROGRESS_STORAGE_KEY, "guest");
+    window.localStorage.setItem(FIRST_RUN_GATE_COMPLETE_STORAGE_KEY, "yes");
+    window.localStorage.removeItem("aletheia_post_sign_out_welcome");
+    window.localStorage.removeItem("aletheia_post_sign_out_welcome_name");
+  } catch {
+    // Guest onboarding can still continue in-memory if storage is unavailable.
+  }
+}
+
+function shouldOpenAppDirectly() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  if (process.env.NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1" || Capacitor.isNativePlatform()) {
+    return true;
+  }
+  try {
+    if (window.matchMedia?.("(display-mode: standalone)").matches) {
+      return true;
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("enter") === "app") {
+      return true;
+    }
+    if (params.has("challengeInvite") || params.has("counselInvite")) {
+      return true;
+    }
+    const authState = params.get("auth") || "";
+    if (authState.startsWith("google_") || authState.startsWith("apple_") || authState === "oauth_failed") {
+      return true;
+    }
+    if (
+      params.get("resetFirstRun") === "1" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+    const storage = window.localStorage;
+    if (
+      storage.getItem("aletheia_post_sign_out_welcome") === "yes" ||
+      storage.getItem("aletheia_onboarding_complete") === "yes" ||
+      storage.getItem(FIRST_RUN_GATE_COMPLETE_STORAGE_KEY) === "yes" ||
+      storage.getItem(ONBOARDING_PROGRESS_STORAGE_KEY) === "guest"
+    ) {
+      return true;
+    }
+    return (
+      Boolean(storage.getItem("aletheia_preferences")) &&
+      storage.getItem(FIRST_RUN_LANGUAGE_PICKED_STORAGE_KEY) !== "yes"
+    );
+  } catch {
+    return false;
+  }
+}
 
 class AppStartupBoundary extends Component<
   { children: ReactNode; onError: (error: Error) => void },
@@ -55,6 +117,42 @@ traceStartup("home-client-shell:module-eval", {
   nativeWebBundle: NATIVE_WEB_BUNDLE,
 });
 
+const ENTRY_MODE_CHANGE_EVENT = "aletheia-entry-change";
+let clientForcedEntryMode: "landing" | "app" | null = null;
+
+function setClientEntryMode(mode: "landing" | "app") {
+  clientForcedEntryMode = mode;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ENTRY_MODE_CHANGE_EVENT));
+  }
+}
+
+function subscribeToEntryMode(callback: () => void) {
+  if (typeof window === "undefined") {
+    return () => undefined;
+  }
+  window.addEventListener(ENTRY_MODE_CHANGE_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(ENTRY_MODE_CHANGE_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getEntryModeSnapshot(): "landing" | "app" {
+  if (typeof window === "undefined") {
+    return "landing";
+  }
+  if (clientForcedEntryMode) {
+    return clientForcedEntryMode;
+  }
+  return shouldOpenAppDirectly() ? "app" : "landing";
+}
+
+function getServerEntryModeSnapshot(): "landing" | "app" {
+  return process.env.NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1" ? "app" : "landing";
+}
+
 function readStoredSplashLanguage(): SplashLanguage {
   if (typeof window === "undefined") {
     return "en";
@@ -77,6 +175,11 @@ function readStoredSplashLanguage(): SplashLanguage {
 export default function HomeClientShell() {
   const [showSplash, setShowSplash] = useState(true);
   const [splashVisible, setSplashVisible] = useState(true);
+  const entryMode = useSyncExternalStore(
+    subscribeToEntryMode,
+    getEntryModeSnapshot,
+    getServerEntryModeSnapshot
+  );
   const [launchReady, setLaunchReady] = useState(false);
   const [paintReady, setPaintReady] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
@@ -98,7 +201,60 @@ export default function HomeClientShell() {
   }, []);
 
   useEffect(() => {
-    if (launchReady || startupFailed) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const enter = params.get("enter");
+      if (enter === "guest") {
+        applyGuestEntry();
+      }
+      if (enter === "guest" || enter === "app" || shouldOpenAppDirectly()) {
+        if (enter === "guest" || enter === "app") {
+          params.delete("enter");
+          const query = params.toString();
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+          );
+        }
+        setClientEntryMode("app");
+      }
+    } catch {
+      // Entry still works if storage or history is unavailable.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (entryMode === "landing") {
+      document.documentElement.removeAttribute("data-app-entry");
+    }
+  }, [entryMode]);
+
+  function enterAsGuest() {
+    applyGuestEntry();
+    setClientEntryMode("app");
+  }
+
+  function enterApp() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("enter") === "app") {
+        params.delete("enter");
+        const query = params.toString();
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+        );
+      }
+    } catch {
+      // Entry still works if history is unavailable.
+    }
+    setClientEntryMode("app");
+  }
+
+  useEffect(() => {
+    if (entryMode !== "app" || launchReady || startupFailed) {
       return;
     }
 
@@ -108,7 +264,7 @@ export default function HomeClientShell() {
     }, STARTUP_TIMEOUT_MS);
 
     return () => window.clearTimeout(startupTimer);
-  }, [launchReady, startupFailed]);
+  }, [entryMode, launchReady, startupFailed]);
 
   useEffect(() => {
     const nextLanguage = readStoredSplashLanguage();
@@ -199,6 +355,9 @@ export default function HomeClientShell() {
   }, [launchReady]);
 
   useEffect(() => {
+    if (entryMode !== "app") {
+      return;
+    }
     let active = true;
     let dismissTimer: number | null = null;
     let exitTimer: number | null = null;
@@ -277,10 +436,17 @@ export default function HomeClientShell() {
       clearTimers();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [launchReady, paintReady, fontsReady]);
+  }, [entryMode, launchReady, paintReady, fontsReady]);
 
   return (
     <>
+      {entryMode === "landing" ? (
+        <LandingPage
+          onContinueAsGuest={enterAsGuest}
+          onOpenApp={enterApp}
+        />
+      ) : (
+        <>
       <AppStartupBoundary onError={() => setStartupFailed(true)}>
         <LazyAletheiaApp
           onBootReady={() => {
@@ -306,7 +472,7 @@ export default function HomeClientShell() {
           <section className="w-full max-w-sm rounded-[1.75rem] border border-[#cad8d1] bg-white/70 p-7 text-center shadow-[0_24px_70px_rgba(38,62,52,0.14)] backdrop-blur-xl">
             <Image
               src="/brand/aletheia-app-icon-192.png"
-              alt="Aletheia"
+              alt="Aletheia app icon: a stylized letter A with a leaf on a pale green background"
               width={72}
               height={72}
               className="mx-auto rounded-[1.35rem] shadow-[0_10px_28px_rgba(38,62,52,0.14)]"
@@ -360,7 +526,7 @@ export default function HomeClientShell() {
                 <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.22),rgba(255,255,255,0)_62%)]" />
                 <Image
                   src="/brand/aletheia-app-icon-192.png"
-                  alt="Aletheia"
+                  alt="Aletheia app icon: a stylized letter A with a leaf on a pale green background"
                   fill
                   sizes="100px"
                   className="object-cover"
@@ -384,6 +550,8 @@ export default function HomeClientShell() {
           </div>
         </div>
       ) : null}
+        </>
+      )}
     </>
   );
 }

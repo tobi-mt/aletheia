@@ -22764,8 +22764,16 @@ function WelcomeGateScreen({
   onLanguageChange: (language: LanguageCode) => void;
 }) {
   const canUsePortal = typeof document !== "undefined";
+  const [authOptionsOpen, setAuthOptionsOpen] = useState(false);
   useBodyScrollLock(open && canUsePortal);
   const gateBody = signedOutName ? ts("labels.welcomeGateSignedOutBody") : ts("labels.welcomeGateBody");
+  const showGuestPrimary = !signedOutName && !inviteContextActive;
+  const showAuthOptions = authOptionsOpen || Boolean(signedOutName) || inviteContextActive;
+  const secondaryButtonStyle = {
+    borderColor: theme.borderMedium,
+    backgroundColor: theme.bgCardElevated,
+    color: theme.textPrimary,
+  };
 
   if (!open || !canUsePortal) {
     return null;
@@ -22797,126 +22805,168 @@ function WelcomeGateScreen({
       >
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] [touch-action:pan-y]">
           <div className="grid gap-0 md:grid-cols-[1.05fr_0.95fr]">
-            <div className="relative overflow-hidden border-b md:border-b-0 md:border-r" style={{ borderColor: theme.borderLight, background: `linear-gradient(180deg, ${theme.bgCardElevated}, ${theme.bgCard})` }}>
+            <div className="relative overflow-hidden border-b p-5 sm:p-6 md:border-b-0 md:border-r md:p-7" style={{ borderColor: theme.borderLight, background: `linear-gradient(180deg, ${theme.bgCardElevated}, ${theme.bgCard})` }}>
               <div className="absolute inset-0 opacity-80" style={{ background: `radial-gradient(circle at 25% 20%, color-mix(in srgb, ${theme.accentGold} 18%, transparent), transparent 42%), radial-gradient(circle at 82% 18%, color-mix(in srgb, ${theme.primary} 10%, transparent), transparent 30%)` }} />
-              <div className="relative flex h-full flex-col justify-between p-5 sm:p-6 md:p-7">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.accentGold }}>
-                      {ts("auth.welcome")}
-                    </div>
-                    <label
-                      className="relative inline-flex h-11 min-w-0 shrink items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-within:ring-2"
-                      style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated, color: theme.textPrimary }}
-                      title={ts("languageSelect")}
-                    >
-                      <Languages size={14} aria-hidden="true" className="shrink-0" style={{ color: accessibleAccentText(theme) }} />
-                      <span className="truncate" aria-hidden="true">{languages[language].nativeName}</span>
-                      <ChevronDown size={13} aria-hidden="true" className="shrink-0" style={{ color: theme.textSecondary }} />
-                      <select
-                        value={language}
-                        aria-label={ts("languageSelect")}
-                        onChange={(event) => onLanguageChange(event.target.value as LanguageCode)}
-                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                      >
-                        {Object.entries(languages).map(([code, option]) => (
-                          <option key={code} value={code}>{option.nativeName}</option>
-                        ))}
-                      </select>
-                    </label>
+              <div className="relative">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.accentGold }}>
+                    {ts("auth.welcome")}
                   </div>
-                  <div className="mt-4 flex items-center gap-4">
-                    <Image
-                      src="/brand/aletheia-app-icon-192.png"
-                      alt="Aletheia"
-                      width={88}
-                      height={88}
-                      className="rounded-2xl border shadow-lg"
-                      style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: theme.accentGold }}>
-                        Aletheia
-                      </p>
-                      <p className="mt-1 text-sm leading-6" style={{ color: theme.textSecondary }}>
-                        {ts("labels.appTagline")}
-                      </p>
-                    </div>
-                  </div>
-                  <h2 id="welcome-gate-title" className="mt-4 text-[1.9rem] font-semibold leading-[1.02] text-balance sm:text-[2.4rem]" style={{ color: theme.textPrimary }}>
-                    {signedOutName ? `${ts("auth.welcomeBack")}, ${signedOutName}` : ts("labels.welcomeGateTitle")}
-                  </h2>
-                  <p className="mt-3 max-w-lg text-[0.96rem] leading-6 sm:text-[1rem] sm:leading-7" style={{ color: theme.textSecondary }}>
-                    {gateBody}
-                  </p>
-                </div>
-                <div className="mt-5 space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={onCreateAccount}
-                    className="flex h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                    style={{
-                      borderColor: theme.primary,
-                      backgroundColor: theme.primary,
-                      color: theme.textOnPrimary,
-                    }}
+                  <label
+                    className="relative inline-flex h-11 min-w-0 shrink items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-within:ring-2"
+                    style={{ borderColor: theme.borderMedium, backgroundColor: theme.bgCardElevated, color: theme.textPrimary }}
+                    title={ts("languageSelect")}
                   >
-                    {ts("auth.createNewAccount")}
-                  </button>
-                  {appleAuthAvailable ? (
-                    <button
-                      type="button"
-                      onClick={onAppleSignIn}
-                      disabled={authStatus === "signing-in"}
-                      className="flex h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-60"
-                      style={{ borderColor: theme.borderMedium, backgroundColor: "#000", color: "#fff" }}
+                    <Languages size={14} aria-hidden="true" className="shrink-0" style={{ color: accessibleAccentText(theme) }} />
+                    <span className="truncate" aria-hidden="true">{languages[language].nativeName}</span>
+                    <ChevronDown size={13} aria-hidden="true" className="shrink-0" style={{ color: theme.textSecondary }} />
+                    <select
+                      value={language}
+                      aria-label={ts("languageSelect")}
+                      onChange={(event) => onLanguageChange(event.target.value as LanguageCode)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     >
-                      {authProvider === "apple" ? ts("auth.openingApple") : ts("auth.continueWithApple")}
-                    </button>
-                  ) : null}
-                  {googleAuthAvailable ? (
+                      {Object.entries(languages).map(([code, option]) => (
+                        <option key={code} value={code}>{option.nativeName}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="mt-3.5 flex items-center gap-3">
+                  <Image
+                    src="/brand/aletheia-app-icon-192.png"
+                    alt="Aletheia app icon: a stylized letter A with a leaf on a pale green background"
+                    width={64}
+                    height={64}
+                    className="rounded-2xl border shadow-sm"
+                    style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em]" style={{ color: theme.accentGold }}>
+                      Aletheia
+                    </p>
+                    <p className="mt-1 text-sm leading-5" style={{ color: theme.textSecondary }}>
+                      {ts("labels.appTagline")}
+                    </p>
+                  </div>
+                </div>
+                <h2 id="welcome-gate-title" className="mt-3.5 text-[1.75rem] font-semibold leading-[1.04] text-balance sm:text-[2.25rem]" style={{ color: theme.textPrimary }}>
+                  {signedOutName ? `${ts("auth.welcomeBack")}, ${signedOutName}` : ts("labels.welcomeGateTitle")}
+                </h2>
+                <p className="mt-2 max-w-lg text-[0.94rem] leading-6" style={{ color: theme.textSecondary }}>
+                  {gateBody}
+                </p>
+                <div className="mt-4 space-y-2.5">
+                  {showGuestPrimary ? (
                     <button
                       type="button"
-                      onClick={onGoogleSignIn}
-                      className="flex h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                      onClick={onContinueWithoutAccount}
+                      className="flex min-h-12 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
                       style={{
-                        borderColor: theme.borderMedium,
-                        backgroundColor: theme.bgCardElevated,
-                        color: theme.textPrimary,
+                        borderColor: theme.primary,
+                        backgroundColor: theme.primary,
+                        color: theme.textOnPrimary,
                       }}
                     >
-                      {ts("auth.continueWithGoogle")}
+                      {ts("labels.continueWithoutAccount")}
                     </button>
+                  ) : null}
+                  {signedOutName ? (
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      className="flex min-h-12 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                      style={{
+                        borderColor: theme.primary,
+                        backgroundColor: theme.primary,
+                        color: theme.textOnPrimary,
+                      }}
+                    >
+                      {ts("auth.signIn")}
+                    </button>
+                  ) : null}
+                  {!showGuestPrimary && !signedOutName ? (
+                    <button
+                      type="button"
+                      onClick={onCreateAccount}
+                      className="flex min-h-12 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                      style={{
+                        borderColor: theme.primary,
+                        backgroundColor: theme.primary,
+                        color: theme.textOnPrimary,
+                      }}
+                    >
+                      {ts("auth.createNewAccount")}
+                    </button>
+                  ) : null}
+                  {!signedOutName && !inviteContextActive ? (
+                    <button
+                      type="button"
+                      aria-expanded={authOptionsOpen}
+                      aria-controls="welcome-gate-auth-options"
+                      onClick={() => setAuthOptionsOpen((current) => !current)}
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition"
+                      style={secondaryButtonStyle}
+                    >
+                      {ts("labels.welcomeGateAccountToggle")}
+                      <ChevronDown size={15} aria-hidden="true" className={authOptionsOpen ? "rotate-180 transition" : "transition"} />
+                    </button>
+                  ) : null}
+                  {showAuthOptions ? (
+                    <div id="welcome-gate-auth-options" className="space-y-2 rounded-2xl border p-2.5" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated }}>
+                      {!signedOutName && !inviteContextActive ? (
+                        <button
+                          type="button"
+                          onClick={onCreateAccount}
+                          className="flex min-h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                          style={secondaryButtonStyle}
+                        >
+                          {ts("auth.createNewAccount")}
+                        </button>
+                      ) : null}
+                      {appleAuthAvailable ? (
+                        <button
+                          type="button"
+                          onClick={onAppleSignIn}
+                          disabled={authStatus === "signing-in"}
+                          className="flex min-h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-60"
+                          style={{ borderColor: theme.borderMedium, backgroundColor: "#000", color: "#fff" }}
+                        >
+                          {authProvider === "apple" ? ts("auth.openingApple") : ts("auth.continueWithApple")}
+                        </button>
+                      ) : null}
+                      {googleAuthAvailable ? (
+                        <button
+                          type="button"
+                          onClick={onGoogleSignIn}
+                          className="flex min-h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                          style={secondaryButtonStyle}
+                        >
+                          {ts("auth.continueWithGoogle")}
+                        </button>
+                      ) : null}
+                      {!signedOutName ? (
+                        <button
+                          type="button"
+                          onClick={onSignIn}
+                          className="flex min-h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
+                          style={secondaryButtonStyle}
+                        >
+                          {ts("auth.signIn")}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {authError ? (
                     <p role="alert" className="rounded-2xl border px-3 py-2 text-sm leading-5" style={{ borderColor: "#e0c3b7", backgroundColor: "#fff6f1", color: "#8c3f28" }}>
                       {authError}
                     </p>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={onSignIn}
-                    className="flex h-11 w-full items-center justify-center rounded-full border px-4 text-sm font-semibold transition"
-                    style={{
-                      borderColor: theme.borderMedium,
-                      backgroundColor: theme.bgCardElevated,
-                      color: theme.textPrimary,
-                    }}
-                  >
-                    {ts("auth.signIn")}
-                  </button>
-                  {inviteContextActive ? null : (
-                    <button
-                      type="button"
-                      onClick={onContinueWithoutAccount}
-                      className="block pt-1 text-left text-[11px] font-semibold uppercase tracking-[0.14em] transition"
-                      style={{ color: theme.textMuted }}
-                    >
-                      {ts("labels.continueWithoutAccount")}
-                    </button>
-                  )}
-                  <p className="pt-0.5 text-[11px] font-medium leading-5" style={{ color: theme.textMuted }}>
-                    {ts("labels.welcomeGateTrust")}
+                  <p className="rounded-2xl border px-3 py-2 text-xs font-medium leading-5" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgInput, color: theme.textSecondary }}>
+                    {ts("labels.welcomeGatePricing")}
+                  </p>
+                  <p className="text-[11px] font-medium leading-5" style={{ color: theme.textMuted }}>
+                    {ts("labels.welcomeGatePrivacy")}
                   </p>
                 </div>
               </div>
@@ -22939,11 +22989,14 @@ function WelcomeGateScreen({
                   </div>
                   <div className="rounded-2xl border px-3.5 py-3" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCard }}>
                     <p className="text-sm font-semibold leading-6" style={{ color: theme.textPrimary }}>
-                      {ts("labels.welcomeGateBenefitThree")}
+                      {ts("labels.welcomeGatePricing")}
                     </p>
                   </div>
                 </div>
               </div>
+              <p className="rounded-2xl border p-4 text-xs leading-5" style={{ borderColor: theme.borderLight, backgroundColor: theme.bgCardElevated, color: theme.textSecondary }}>
+                {ts("labels.welcomeGatePrivacy")}
+              </p>
             </div>
           </div>
         </div>

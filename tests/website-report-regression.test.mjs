@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { access, readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (relativePath) => readFile(path.join(root, relativePath), "utf8");
+const exists = (relativePath) =>
+  access(path.join(root, relativePath)).then(
+    () => true,
+    () => false
+  );
+
+test("the site ships a server-rendered landing layer above the app gate", async () => {
+  const shell = await read("src/components/home-client-shell.tsx");
+  const landing = await read("src/components/landing-page.tsx");
+  const home = await read("src/app/page.tsx");
+
+  assert.match(home, /<HomeClientShell \/>/);
+  assert.match(shell, /import \{ LandingPage \} from "@\/components\/landing-page"/);
+  assert.match(shell, /entryMode === "landing" \? \(/);
+  assert.match(shell, /<LandingPage[\s\S]{0,120}onContinueAsGuest=\{enterAsGuest\}[\s\S]{0,80}onOpenApp=\{enterApp\}/);
+  assert.match(shell, /NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1" \|\| Capacitor\.isNativePlatform\(\)/);
+  assert.match(shell, /function applyGuestEntry\(\)[\s\S]{0,400}ONBOARDING_PROGRESS_STORAGE_KEY, "guest"[\s\S]{0,200}FIRST_RUN_GATE_COMPLETE_STORAGE_KEY, "yes"/);
+  assert.match(shell, /window\.addEventListener\(ENTRY_MODE_CHANGE_EVENT, callback\)/);
+  assert.match(landing, /data-site-landing/);
+  assert.match(landing, /<h1[^>]*>[\s\S]{0,180}Aletheia: Scripture-grounded counsel for your money, work, and\s+next-step decisions\./);
+});
+
+test("the landing page names the audience, category, and discernment vocabulary", async () => {
+  const landing = await read("src/components/landing-page.tsx");
+
+  assert.match(landing, /Christian wisdom app · Scripture-grounded counsel/);
+  assert.match(landing, /For Christians seeking God&rsquo;s will/);
+  assert.match(landing, /small-group meetings/);
+  assert.match(landing, /pray about it/);
+  assert.match(landing, /discern your next\s+step with Scripture and wise counsel/);
+  assert.match(landing, /seek God&rsquo;s will/);
+});
+
+test("pricing, the support tiers, and the no-subscription promise are visible", async () => {
+  const landing = await read("src/components/landing-page.tsx");
+  const pricing = await read("src/components/pricing-section.tsx");
+  const pricingPage = await read("src/app/pricing/page.tsx");
+  const site = await read("src/lib/site.ts");
+
+  for (const price of ["$1.99", "$3.99", "$8.99"]) {
+    assert.match(site, new RegExp(price.replace("$", "\\$")));
+  }
+  assert.match(site, /Free to install\. If it helps, support it once — \$1\.99 to \$8\.99, no subscription\./);
+  assert.match(landing, /<PricingSection onStartFree=\{onContinueAsGuest\} \/>/);
+  assert.match(pricing, /id="pricing"/);
+  assert.match(pricing, /Aletheia installs free\. Support it once if it helps\./);
+  assert.match(pricing, /No subscription\. No locked features\./);
+  assert.match(pricing, /Support Aletheia/);
+  assert.match(pricing, /one-time · optional/);
+  assert.match(pricing, /Account → Support the mission/);
+  assert.match(pricingPage, /No subscription\. No locked counsel\./);
+  assert.match(pricingPage, /SUPPORT_TIERS/);
+});
+
+test("visible privacy and discernment boundaries are on the landing page and gate", async () => {
+  const landing = await read("src/components/landing-page.tsx");
+  const site = await read("src/lib/site.ts");
+  const app = await read("src/components/aletheia-app.tsx");
+  const gate = app.slice(
+    app.indexOf("function WelcomeGateScreen"),
+    app.indexOf("function WelcomeAuthModal")
+  );
+
+  assert.match(site, /Aletheia never replaces your pastor, your small group, or your own discernment\./);
+  assert.match(site, /Your journal is private: we don't sell your data, and nothing you write is used for third-party tracking or advertising\./);
+  assert.match(landing, /TRUST_DISCLAIMER/);
+  assert.match(landing, /TRUST_PRIVACY/);
+  assert.match(landing, /AI is optional and transparent/);
+  assert.match(landing, /explicit permission/);
+  assert.match(gate, /labels\.welcomeGatePrivacy/);
+  assert.match(gate, /labels\.welcomeGatePricing/);
+});
+
+test("the mobile gate leads with the guest path and tucks account options behind a disclosure", async () => {
+  const app = await read("src/components/aletheia-app.tsx");
+  const gate = app.slice(
+    app.indexOf("function WelcomeGateScreen"),
+    app.indexOf("function WelcomeAuthModal")
+  );
+
+  assert.match(gate, /const showGuestPrimary = !signedOutName && !inviteContextActive/);
+  assert.match(gate, /onClick=\{onContinueWithoutAccount\}[\s\S]{0,600}labels\.continueWithoutAccount/);
+  assert.match(gate, /aria-expanded=\{authOptionsOpen\}/);
+  assert.match(gate, /aria-controls="welcome-gate-auth-options"/);
+  assert.match(gate, /setAuthOptionsOpen\(\(current\) => !current\)/);
+  assert.match(gate, /const showAuthOptions = authOptionsOpen \|\| Boolean\(signedOutName\) \|\| inviteContextActive/);
+  assert.ok(
+    gate.indexOf("{ts(\"labels.continueWithoutAccount\")}") <
+      gate.indexOf("{ts(\"labels.welcomeGateAccountToggle\")}"),
+    "Guest action must appear before the account-options disclosure"
+  );
+  assert.doesNotMatch(gate, /welcomeGateBenefitThree/);
+  assert.deepEqual(
+    [...gate.matchAll(/alt="([^"]*)"/g)].map((match) => match[1]),
+    ["Aletheia app icon: a stylized letter A with a leaf on a pale green background"]
+  );
+});
+
+test("gate growth copy is translated in every supported locale", async () => {
+  const localeCodes = ["ar", "de", "en", "es", "fr", "ha", "hi", "ig", "pt", "tl", "yo"];
+  const english = JSON.parse(await read("src/locales/en.json"));
+
+  assert.equal(english.labels.welcomeGateAccountToggle, "Sign in or create account");
+  assert.match(english.labels.welcomeGatePricing, /\$1\.99 to \$8\.99, no subscription\./);
+  assert.match(english.labels.welcomeGatePrivacy, /journal is private/);
+
+  for (const code of localeCodes) {
+    const locale = JSON.parse(await read(`src/locales/${code}.json`));
+    for (const key of ["welcomeGateAccountToggle", "welcomeGatePricing", "welcomeGatePrivacy"]) {
+      assert.equal(typeof locale.labels[key], "string", `${code}.labels.${key}`);
+      assert.ok(locale.labels[key].trim().length > 0, `${code}.labels.${key}`);
+    }
+    if (code !== "en") {
+      assert.notEqual(
+        locale.labels.welcomeGateAccountToggle,
+        english.labels.welcomeGateAccountToggle,
+        `${code}: gate account toggle is still English`
+      );
+    }
+  }
+});
+
+test("metadata includes title, description, canonical, and social tags", async () => {
+  const layout = await read("src/app/layout.tsx");
+  const home = await read("src/app/page.tsx");
+  const site = await read("src/lib/site.ts");
+
+  assert.match(site, /Aletheia: Christian Wisdom App for Decisions, Prayer & Journal/);
+  assert.match(site, /Scripture-grounded Christian wisdom for money, work, and next-step decisions\./);
+  assert.match(layout, /metadataBase: new URL\(SITE_URL\)/);
+  assert.match(layout, /title:\s*\{\s*default: SITE_TITLE,\s*template:/);
+  assert.match(layout, /description: SITE_DESCRIPTION/);
+  assert.match(layout, /openGraph:[\s\S]{0,500}description: SITE_DESCRIPTION/);
+  assert.match(layout, /twitter:[\s\S]{0,400}description: SITE_DESCRIPTION/);
+  assert.match(layout, /robots:[\s\S]{0,200}index: true[\s\S]{0,80}follow: true/);
+  assert.match(home, /title:\s*\{\s*absolute: SITE_TITLE,?\s*\}/);
+  assert.match(home, /alternates:\s*\{\s*canonical: "\/",?\s*\}/);
+
+  for (const [file, canonical] of [
+    ["src/app/about/page.tsx", "/about"],
+    ["src/app/pricing/page.tsx", "/pricing"],
+    ["src/app/christian-discernment-app/page.tsx", "/christian-discernment-app"],
+    ["src/app/privacy/page.tsx", "/privacy"],
+  ]) {
+    const source = await read(file);
+    assert.match(source, new RegExp(`canonical: "${canonical.replace("/", "\\/")}"`), `${file} canonical`);
+    assert.match(source, /description[,:]/, `${file} description`);
+  }
+});
+
+test("all product imagery has descriptive alt text and exists locally", async () => {
+  const pages = [
+    "src/components/landing-page.tsx",
+    "src/app/about/page.tsx",
+  ];
+
+  for (const file of pages) {
+    const source = await read(file);
+    assert.doesNotMatch(source, /alt=""/, `${file} has an empty alt attribute`);
+    for (const match of source.matchAll(/alt="([^"]+)"/g)) {
+      assert.ok(match[1].trim().length > 20, `${file} has non-descriptive alt text: ${match[1]}`);
+    }
+  }
+
+  for (const asset of [
+    "public/landing/ask.jpg",
+    "public/landing/decisions.jpg",
+    "public/landing/journal.jpg",
+    "public/landing/tobi-ojekunle.jpg",
+  ]) {
+    assert.ok(await exists(asset), `${asset} is missing`);
+    assert.ok((await stat(path.join(root, asset))).size > 20_000, `${asset} looks empty`);
+  }
+});
+
+test("robots, sitemap, and llms.txt expose every public page to search and AI crawlers", async () => {
+  const robots = await read("src/app/robots.ts");
+  const sitemap = await read("src/app/sitemap.ts");
+  const site = await read("src/lib/site.ts");
+  const llms = await read("public/llms.txt");
+
+  for (const agent of ["GPTBot", "ClaudeBot", "PerplexityBot", "OAI-SearchBot"]) {
+    assert.match(robots, new RegExp(`"${agent}"`), `robots.txt allows ${agent}`);
+  }
+  assert.match(robots, /allow: "\/"/);
+  assert.match(robots, /sitemap: `\$\{SITE_URL\}\/sitemap\.xml`/);
+  assert.match(sitemap, /PUBLIC_ROUTES\.map/);
+  for (const route of ["/pricing", "/about", "/christian-discernment-app", "/privacy"]) {
+    assert.match(site, new RegExp(`path: "${route.replace("/", "\\/")}"`), `sitemap route ${route}`);
+  }
+  assert.match(llms, /^# Aletheia: Christian Wisdom/m);
+  assert.match(llms, /\$1\.99, \$3\.99, or \$8\.99 USD/);
+  assert.match(llms, /no subscription/i);
+  assert.match(llms, /never replaces your pastor/);
+  assert.match(llms, /journal is private/);
+  assert.match(llms, /https:\/\/aletheia\.mirrortalkpodcast\.com\/sitemap\.xml/);
+});
+
+test("structured data describes the organization, product offers, founder, and FAQ", async () => {
+  const structured = await read("src/lib/structured-data.ts");
+  const home = await read("src/app/page.tsx");
+  const about = await read("src/app/about/page.tsx");
+  const compare = await read("src/app/christian-discernment-app/page.tsx");
+  const pricing = await read("src/app/pricing/page.tsx");
+
+  assert.match(structured, /"@type": "Organization"/);
+  assert.match(structured, /"@type": "Product"/);
+  assert.match(structured, /"@type": "WebSite"/);
+  assert.match(structured, /"@type": "FAQPage"/);
+  assert.match(structured, /"@type": "Person"/);
+  assert.match(structured, /SUPPORT_TIERS\.map/);
+  assert.match(structured, /priceCurrency: "USD"/);
+  assert.match(structured, /FOUNDER_ABOUT_URL/);
+  assert.match(home, /<JsonLd data=\{siteStructuredData\(\)\} \/>/);
+  assert.match(about, /<JsonLd data=\{aboutStructuredData\(\)\} \/>/);
+  assert.match(pricing, /<JsonLd data=\{productStructuredData\(\)\} \/>/);
+  assert.match(compare, /faqStructuredData\(faqs\)/);
+  assert.match(compare, /breadcrumbStructuredData/);
+  assert.match(compare, /<table/);
+  assert.match(compare, /<details/);
+});
+
+test("about, rating proof, and founder story stay honest", async () => {
+  const landing = await read("src/components/landing-page.tsx");
+  const about = await read("src/app/about/page.tsx");
+
+  assert.match(landing, /5\.0 out of 5 on the App Store/);
+  assert.match(landing, /Based on 1 App Store rating/);
+  assert.match(landing, /rather show you real ratings and real\s+words than invent testimonials/);
+  assert.match(landing, /Built by Tobi Ojekunle/);
+  assert.match(landing, /\/landing\/tobi-ojekunle\.jpg/);
+  assert.match(about, /Built by Tobi Ojekunle/);
+  assert.match(about, /Why I built Aletheia/);
+  assert.match(about, /Mirror Talk profile/);
+  assert.match(about, /App Store developer page/);
+  assert.match(about, /FOUNDER_ABOUT_URL/);
+});
+
+test("comparison page covers discernment, pricing, privacy, and decision tracking", async () => {
+  const compare = await read("src/app/christian-discernment-app/page.tsx");
+
+  assert.match(compare, /A Christian discernment app for the decisions/);
+  assert.match(compare, /Free install, one-time support, decision tracking, and Scripture\s+grounding\./);
+  assert.match(compare, /Typical subscription journaling app/);
+  assert.match(compare, /What does it mean to seek God&rsquo;s will for a decision\?/);
+  assert.match(compare, /Is Aletheia free, or is there a subscription\?/);
+  assert.match(compare, /Does Aletheia replace my pastor or small group\?/);
+  assert.match(compare, /Is my journal private\?/);
+  assert.match(compare, /General category comparison, not a claim about any specific app/);
+});

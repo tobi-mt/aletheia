@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 const supportEmail =
   process.env.NEXT_PUBLIC_ALETHEIA_SUPPORT_CONTACT_EMAIL ||
@@ -9,8 +10,18 @@ const supportUrl =
   process.env.NEXT_PUBLIC_ALETHEIA_SUPPORT_URL || `mailto:${supportEmail}`;
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Aletheia Companion",
-  description: "Privacy Policy for Aletheia Companion.",
+  title: { absolute: "Privacy Policy | Aletheia" },
+  description:
+    "Read Aletheia's privacy policy: what we collect, how we use it, AI features, first-party analytics, and your privacy controls.",
+  alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Privacy Policy | Aletheia",
+    description:
+      "Read Aletheia's privacy policy: what we collect, how we use it, AI features, first-party analytics, and your privacy controls.",
+    url: "https://aletheia.mirrortalkpodcast.com/privacy",
+    siteName: "Aletheia",
+    type: "website",
+  },
 };
 
 function Section({
@@ -33,6 +44,12 @@ export default function PrivacyPolicyPage() {
     <main className="min-h-screen bg-[linear-gradient(180deg,#eef2ef_0%,#f7f4ed_100%)] px-6 py-12 text-slate-900">
       <article className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white/90 p-8 shadow-[0_24px_80px_rgba(15,23,42,0.08)] backdrop-blur">
         <header className="space-y-4 border-b border-slate-200 pb-8">
+          <Link
+            href="/"
+            className="inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4"
+          >
+            ← Back to Aletheia
+          </Link>
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-emerald-700">Aletheia Companion</p>
           <h1 className="text-4xl font-semibold tracking-tight">Privacy Policy</h1>
           <p className="max-w-2xl text-sm leading-7 text-slate-700">
@@ -128,10 +145,11 @@ export default function PrivacyPolicyPage() {
           </Section>
         </div>
 
-        <footer className="mt-10 border-t border-slate-200 pt-6 text-sm text-slate-600">
+        <footer className="mt-10 border-t border-slate-200 pt-6 text-sm leading-6 text-slate-600">
           <p>
-            This page is provided for App Store Connect and Google Play listing purposes. The source policy text is
-            also checked into the repository as PRIVACY_POLICY.md.
+            This policy applies to aletheia.mirrortalkpodcast.com, the Aletheia
+            PWA, and the Aletheia iOS and Android apps. The source policy text
+            is also checked into the repository as PRIVACY_POLICY.md.
           </p>
         </footer>
       </article>

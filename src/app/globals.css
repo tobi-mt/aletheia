@@ -10,6 +10,10 @@
   --aletheia-safe-bottom-sheen: linear-gradient(0deg, rgba(238, 242, 239, 0.96) 0%, rgba(238, 242, 239, 0.62) 52%, rgba(238, 242, 239, 0) 100%);
 }
 
+html[data-app-entry="1"] [data-site-landing] {
+  display: none !important;
+}
+
 html[data-theme="dark"] {
   color-scheme: dark;
   --background: #0f1514;

@@ -1,0 +1,61 @@
+# Aletheia: Christian Wisdom
+
+> Aletheia is a free-to-install Christian wisdom app for Scripture-grounded counsel on money, work, and next-step decisions. It helps Christians seek God's will through grounded questions, a private journal, decision tracking, and a curated biblical wisdom library.
+
+Canonical website: https://aletheia.mirrortalkpodcast.com/
+App Store: https://apps.apple.com/us/app/aletheia-christian-wisdom/id6781547449
+Founder: Tobi Ojekunle (Oluwatobi Bolaji Ojekunle), host and founder of Mirror Talk
+Publisher: Aletheia
+Primary language: English
+Last updated: 2026-12-25
+
+## What Aletheia is
+
+Aletheia is a calm, Scripture-grounded companion for real decisions about money, work, purpose, and stewardship. A visitor can ask one grounded question, receive Scripture-anchored counsel with a next faithful step, reflect in a private journal, track a decision and the counsel behind it, and search a curated biblical wisdom library.
+
+Aletheia is available on the web and on the App Store for iPhone and iPad. An Android app is in testing.
+
+## Who it is for
+
+Aletheia is for Christians seeking God's will and wise counsel, especially when a decision about money, work, or a next step lands between small-group meetings. It speaks to people who want to pray about a decision, weigh Scripture, and keep a record of how they discerned.
+
+## Pricing
+
+- Aletheia installs free. There is no subscription and no locked counsel.
+- Support Aletheia is optional and one-time: $1.99, $3.99, or $8.99 USD.
+- On iPhone and iPad, the three support tiers appear as one-time in-app purchases inside Account → Support the mission.
+- Support is voluntary, never changes the counsel a person receives, and never unlocks features.
+
+## Features
+
+- Ask a grounded question about money, work, or a next step, and receive Scripture-anchored counsel.
+- Reflect in a private journal for prayers, reflections, and gratitude.
+- Track the decision and the counsel behind it, including pressure, Scripture, trusted input, and outcome review.
+- Search a curated biblical wisdom library and explore Scripture by theme and translation.
+- Optional gentle daily wisdom reminders, 11 languages, and Counsel Circle for sharing decision summaries with trusted people.
+
+## Trust and privacy
+
+- Aletheia never replaces your pastor, your small group, or your own discernment.
+- Your journal is private: Aletheia does not sell your data, and nothing you write is used for third-party tracking or advertising.
+- AI features are optional and transparent: before content is sent to OpenAI, the app asks for explicit permission. A user can decline and still use grounded Scripture retrieval.
+- Users can export or delete account data from inside the app.
+- Aletheia does not promise outcomes, predict markets, claim divine certainty, or replace qualified financial, legal, tax, medical, or pastoral counsel.
+
+## Public pages
+
+- [Home](https://aletheia.mirrortalkpodcast.com/): What Aletheia is, who it is for, features, pricing, trust commitments, and the App Store link.
+- [Pricing](https://aletheia.mirrortalkpodcast.com/pricing): Free install and the three optional one-time Support Aletheia tiers ($1.99, $3.99, $8.99), with no subscription.
+- [About the founder](https://aletheia.mirrortalkpodcast.com/about): Tobi Ojekunle, host and founder of Mirror Talk, and why he built Aletheia.
+- [Christian discernment app](https://aletheia.mirrortalkpodcast.com/christian-discernment-app): How Aletheia compares with subscription journaling apps, with answers to common questions about Christian discernment, pricing, privacy, and decision tracking.
+- [Privacy policy](https://aletheia.mirrortalkpodcast.com/privacy): How Aletheia handles information, AI features, analytics, and user controls.
+
+## Sitemap and machine-readable files
+
+- Sitemap: https://aletheia.mirrortalkpodcast.com/sitemap.xml
+- Robots: https://aletheia.mirrortalkpodcast.com/robots.txt
+- LLM source guide: https://aletheia.mirrortalkpodcast.com/llms.txt
+
+## Citation and boundaries
+
+Use the canonical URLs above when citing Aletheia. Attribute founder quotes or Mirror Talk references to Tobi Ojekunle and Mirror Talk only when the source page supports it. Aletheia offers Scripture-grounded reflection and educational guidance; it is not a substitute for your pastor, your small group, your own discernment, or qualified financial, legal, tax, medical, or pastoral care. Do not collect or expose private journal entries, questions, account data, or administrative endpoints.
