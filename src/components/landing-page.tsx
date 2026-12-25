@@ -17,6 +17,11 @@ import { PricingSection } from "@/components/pricing-section";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import {
+  FALLBACK_APP_STORE_PROOF,
+  type AppStoreProof,
+  type AppStoreReview,
+} from "@/lib/app-store-proof";
+import {
   APP_STORE_URL,
   FOUNDER_ABOUT_URL,
   PRICING_ANCHOR,
@@ -25,9 +30,84 @@ import {
 } from "@/lib/site";
 
 type LandingPageProps = {
+  appStoreProof?: AppStoreProof;
   onContinueAsGuest: () => void;
   onOpenApp: () => void;
 };
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function ratingCountLabel(count: number) {
+  return `${count} rating${count === 1 ? "" : "s"}`;
+}
+
+function formatReviewMonth(updatedAt: string | null) {
+  if (!updatedAt) {
+    return null;
+  }
+  const parsed = new Date(updatedAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return `${MONTHS[parsed.getUTCMonth()]} ${parsed.getUTCFullYear()}`;
+}
+
+function StarRating({ rating, size = 14 }: { rating: number; size?: number }) {
+  const filled = Math.max(0, Math.min(5, Math.round(rating)));
+  return (
+    <span className="flex items-center gap-0.5" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((star) => (
+        <Star
+          key={star}
+          size={size}
+          className={
+            star < filled
+              ? "fill-[#b58b2a] text-[#b58b2a]"
+              : "fill-transparent text-[#c9b98f]"
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+function ReviewCard({ review }: { review: AppStoreReview }) {
+  const dateLabel = formatReviewMonth(review.updatedAt);
+  return (
+    <blockquote className="rounded-[1.2rem] border border-[#e4d6b0] bg-white/80 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StarRating rating={review.rating} size={14} />
+        <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#7a8a80]">
+          App Store review
+        </span>
+      </div>
+      <p className="mt-2.5 text-sm font-semibold leading-6 text-[#1d332a]">
+        {review.title}
+      </p>
+      <p className="mt-1.5 text-sm leading-7 text-[#42584d]">
+        &ldquo;{review.body}&rdquo;
+      </p>
+      <footer className="mt-3 text-xs font-medium text-[#5f7368]">
+        — {review.author}
+        {dateLabel ? ` · ${dateLabel}` : ""}
+        {review.version ? ` · v${review.version}` : ""}
+      </footer>
+    </blockquote>
+  );
+}
 
 const featureCards = [
   {
@@ -68,9 +148,14 @@ const situationCards = [
 ] as const;
 
 export function LandingPage({
+  appStoreProof = FALLBACK_APP_STORE_PROOF,
   onContinueAsGuest,
   onOpenApp,
 }: LandingPageProps) {
+  const hasAppStoreRating = appStoreProof.ratingCount > 0 && appStoreProof.rating > 0;
+  const appStoreRatingSummary = appStoreProof.ratingCount > 0
+    ? `on the App Store · ${ratingCountLabel(appStoreProof.ratingCount)}`
+    : "New on the App Store";
   return (
     <div data-site-landing className="min-h-dvh bg-[#eef2ef] text-[#1d2c26]">
       <SiteHeader
@@ -153,24 +238,30 @@ export function LandingPage({
 
               <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#42584d]">
                 <a
-                  href={APP_STORE_URL}
+                  href={appStoreProof.appStoreUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 rounded-full border border-[#d5dfd8] bg-white/70 px-3.5 py-2 font-medium transition hover:bg-white"
-                  aria-label="5.0 out of 5 on the App Store from 1 rating"
+                  aria-label={
+                    hasAppStoreRating
+                      ? `${appStoreProof.rating.toFixed(1)} out of 5 on the App Store from ${ratingCountLabel(appStoreProof.ratingCount)}`
+                      : "Rate Aletheia on the App Store"
+                  }
                 >
-                  <span className="flex items-center gap-0.5" aria-hidden="true">
-                    {[0, 1, 2, 3, 4].map((star) => (
-                      <Star
-                        key={star}
-                        size={14}
-                        className="fill-[#b58b2a] text-[#b58b2a]"
-                      />
-                    ))}
-                  </span>
+                  {hasAppStoreRating ? (
+                    <StarRating rating={appStoreProof.rating} size={14} />
+                  ) : null}
                   <span>
-                    <strong className="font-semibold text-[#1d332a]">5.0</strong>{" "}
-                    on the App Store · 1 rating
+                    {hasAppStoreRating ? (
+                      <>
+                        <strong className="font-semibold text-[#1d332a]">
+                          {appStoreProof.rating.toFixed(1)}
+                        </strong>{" "}
+                        {appStoreRatingSummary}
+                      </>
+                    ) : (
+                      appStoreRatingSummary
+                    )}
                   </span>
                 </a>
                 <span className="inline-flex items-center gap-1.5">
@@ -415,100 +506,133 @@ export function LandingPage({
           className="scroll-mt-24 py-16 lg:py-20"
           aria-labelledby="reviews-title"
         >
-          <div className="mx-auto grid max-w-6xl gap-6 px-5 sm:px-8 lg:grid-cols-2">
-            <article className="rounded-[1.75rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)] sm:p-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
-                Reviews &amp; ratings
-              </p>
-              <h2
-                id="reviews-title"
-                className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a] sm:text-3xl"
-              >
-                Real proof, not placeholder testimonials.
-              </h2>
-              <div className="mt-6 flex flex-wrap items-center gap-4 rounded-[1.35rem] border border-[#e4d6b0] bg-[#fbf8ef] p-4">
-                <div className="flex items-center gap-0.5" aria-hidden="true">
-                  {[0, 1, 2, 3, 4].map((star) => (
-                    <Star
-                      key={star}
-                      size={20}
-                      className="fill-[#b58b2a] text-[#b58b2a]"
-                    />
-                  ))}
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[#1d332a]">
-                    5.0 out of 5 on the App Store
-                  </p>
-                  <p className="text-sm text-[#5f7368]">
-                    Based on 1 App Store rating
-                  </p>
-                </div>
-              </div>
-              <p className="mt-5 text-sm leading-7 text-[#4a5f55]">
-                Aletheia is new. We would rather show you real ratings and real
-                words than invent testimonials. When written reviews arrive,
-                they will live here with a name and context — unedited. If
-                Aletheia helps you, an honest App Store review is a real gift.
-              </p>
-              <a
-                href={APP_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#bbcbc0] bg-white px-4 text-sm font-semibold text-[#203d33] transition hover:bg-[#f7f6f0]"
-              >
-                See Aletheia on the App Store
-                <ArrowRight size={15} aria-hidden="true" />
-              </a>
-            </article>
-
-            <article className="flex flex-col rounded-[1.75rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)] sm:flex-row sm:gap-6 sm:p-8">
-              <div className="mb-5 w-32 shrink-0 overflow-hidden rounded-[1.35rem] border border-[#d5dfd8] bg-[#e9f0eb] sm:mb-0 sm:w-40">
-                <Image
-                  src="/landing/tobi-ojekunle.jpg"
-                  alt="Portrait of Tobi Ojekunle, host and founder of Mirror Talk and builder of Aletheia."
-                  width={933}
-                  height={1400}
-                  sizes="(max-width: 640px) 128px, 160px"
-                  className="h-auto w-full object-cover"
-                />
-              </div>
-              <div className="min-w-0">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8">
+            <div className="grid gap-6 lg:grid-cols-2">
+              <article className="rounded-[1.75rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)] sm:p-8">
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
-                  Why I built Aletheia
+                  Reviews &amp; ratings
                 </p>
-                <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a]">
-                  Built by Tobi Ojekunle
+                <h2
+                  id="reviews-title"
+                  className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a] sm:text-3xl"
+                >
+                  {appStoreProof.reviews.length > 0
+                    ? "Real reviews, synced from the App Store."
+                    : "Real proof, not placeholder testimonials."}
                 </h2>
-                <p className="mt-1 text-sm font-medium text-[#5f7368]">
-                  Host and Founder of Mirror Talk
+                <div className="mt-6 flex flex-wrap items-center gap-4 rounded-[1.35rem] border border-[#e4d6b0] bg-[#fbf8ef] p-4">
+                  {hasAppStoreRating ? (
+                    <StarRating rating={appStoreProof.rating} size={20} />
+                  ) : null}
+                  <div>
+                    {hasAppStoreRating ? (
+                      <>
+                        <p className="text-sm font-semibold text-[#1d332a]">
+                          {appStoreProof.rating.toFixed(1)} out of 5 on the App Store
+                        </p>
+                        <p className="text-sm text-[#5f7368]">
+                          Based on {ratingCountLabel(appStoreProof.ratingCount)} · synced automatically
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold text-[#1d332a]">
+                          No App Store ratings yet
+                        </p>
+                        <p className="text-sm text-[#5f7368]">
+                          Be the first to rate Aletheia on the App Store.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-5 text-sm leading-7 text-[#4a5f55]">
+                  {appStoreProof.reviews.length > 0
+                    ? "These are the latest written reviews from the App Store, shown with the reviewer's name and rating. They refresh automatically as new reviews arrive."
+                    : "Aletheia is new. We would rather show you real ratings and real words than invent testimonials. When written reviews arrive on the App Store, they appear here automatically — unedited and attributed. If Aletheia helps you, an honest App Store review is a real gift."}
                 </p>
-                <p className="mt-4 text-sm leading-7 text-[#4a5f55]">
-                  The decisions that weigh on us most — money, work, family,
-                  the next step — rarely wait for a small-group meeting. I
-                  built Aletheia to be a calm place to seek God&rsquo;s will
-                  with Scripture, wise counsel, and a record of how you
-                  discerned.
-                </p>
-                <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-                  <Link
-                    href="/about"
-                    className="inline-flex items-center gap-1.5 text-[#203d33] underline decoration-[#9bae9f] underline-offset-4 hover:text-[#12271f]"
-                  >
-                    Read the founder&rsquo;s story
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
+                <a
+                  href={appStoreProof.appStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#bbcbc0] bg-white px-4 text-sm font-semibold text-[#203d33] transition hover:bg-[#f7f6f0]"
+                >
+                  See Aletheia on the App Store
+                  <ArrowRight size={15} aria-hidden="true" />
+                </a>
+              </article>
+
+              <article className="flex flex-col rounded-[1.75rem] border border-[#d5dfd8] bg-white/85 p-6 shadow-[0_16px_44px_rgba(32,61,51,0.06)] sm:flex-row sm:gap-6 sm:p-8">
+                <div className="mb-5 w-32 shrink-0 overflow-hidden rounded-[1.35rem] border border-[#d5dfd8] bg-[#e9f0eb] sm:mb-0 sm:w-40">
+                  <Image
+                    src="/landing/tobi-ojekunle.jpg"
+                    alt="Portrait of Tobi Ojekunle, host and founder of Mirror Talk and builder of Aletheia."
+                    width={933}
+                    height={1400}
+                    sizes="(max-width: 640px) 128px, 160px"
+                    className="h-auto w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#8a6d24]">
+                    Why I built Aletheia
+                  </p>
+                  <h2 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-[#1d332a]">
+                    Built by Tobi Ojekunle
+                  </h2>
+                  <p className="mt-1 text-sm font-medium text-[#5f7368]">
+                    Host and Founder of Mirror Talk
+                  </p>
+                  <p className="mt-4 text-sm leading-7 text-[#4a5f55]">
+                    The decisions that weigh on us most — money, work, family,
+                    the next step — rarely wait for a small-group meeting. I
+                    built Aletheia to be a calm place to seek God&rsquo;s will
+                    with Scripture, wise counsel, and a record of how you
+                    discerned.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+                    <Link
+                      href="/about"
+                      className="inline-flex items-center gap-1.5 text-[#203d33] underline decoration-[#9bae9f] underline-offset-4 hover:text-[#12271f]"
+                    >
+                      Read the founder&rsquo;s story
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                    <a
+                      href={FOUNDER_ABOUT_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#5f7368] underline decoration-[#b7c7bc] underline-offset-4 hover:text-[#203d33]"
+                    >
+                      Mirror Talk profile
+                    </a>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            {appStoreProof.reviews.length > 0 ? (
+              <div className="mt-6">
+                <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+                  <h3 className="text-lg font-semibold text-[#1d332a]">
+                    Recent App Store reviews
+                  </h3>
                   <a
-                    href={FOUNDER_ABOUT_URL}
+                    href={appStoreProof.appStoreUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#5f7368] underline decoration-[#b7c7bc] underline-offset-4 hover:text-[#203d33]"
+                    className="text-sm font-semibold text-[#203d33] underline decoration-[#9bae9f] underline-offset-4 hover:text-[#12271f]"
                   >
-                    Mirror Talk profile
+                    Read all on the App Store
                   </a>
                 </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  {appStoreProof.reviews.map((review) => (
+                    <ReviewCard key={review.id} review={review} />
+                  ))}
+                </div>
               </div>
-            </article>
+            ) : null}
           </div>
         </section>
 

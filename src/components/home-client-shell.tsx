@@ -5,6 +5,10 @@ import Image from "next/image";
 import { Component, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import { Capacitor } from "@capacitor/core";
 import { LandingPage } from "@/components/landing-page";
+import {
+  FALLBACK_APP_STORE_PROOF,
+  type AppStoreProof,
+} from "@/lib/app-store-proof";
 import { getTranslation, loadTranslationsSync } from "@/lib/translations";
 import { NATIVE_WEB_BUNDLE, installNativeWebFetchProxy } from "@/lib/native-web";
 import { traceStartup, traceStartupError } from "@/lib/startup-trace";
@@ -183,7 +187,11 @@ function readStoredSplashLanguage(): SplashLanguage {
   return "en";
 }
 
-export default function HomeClientShell() {
+export default function HomeClientShell({
+  appStoreProof = FALLBACK_APP_STORE_PROOF,
+}: {
+  appStoreProof?: AppStoreProof;
+} = {}) {
   const [showSplash, setShowSplash] = useState(true);
   const [splashVisible, setSplashVisible] = useState(true);
   const entryMode = useSyncExternalStore(
@@ -457,6 +465,7 @@ export default function HomeClientShell() {
     <>
       {entryMode === "landing" ? (
         <LandingPage
+          appStoreProof={appStoreProof}
           onContinueAsGuest={enterAsGuest}
           onOpenApp={enterApp}
         />

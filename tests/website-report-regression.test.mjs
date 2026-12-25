@@ -17,10 +17,13 @@ test("the site ships a server-rendered landing layer above the app gate", async 
   const landing = await read("src/components/landing-page.tsx");
   const home = await read("src/app/page.tsx");
 
-  assert.match(home, /<HomeClientShell \/>/);
+  assert.match(home, /<HomeClientShell appStoreProof=\{appStoreProof\} \/>/);
+  assert.match(home, /export const revalidate = 21600;/);
+  assert.match(home, /const appStoreProof = await getAppStoreProof\(\);/);
+  assert.match(home, /<JsonLd data=\{siteStructuredData\(appStoreProof\)\} \/>/);
   assert.match(shell, /import \{ LandingPage \} from "@\/components\/landing-page"/);
   assert.match(shell, /entryMode === "landing" \? \(/);
-  assert.match(shell, /<LandingPage[\s\S]{0,120}onContinueAsGuest=\{enterAsGuest\}[\s\S]{0,80}onOpenApp=\{enterApp\}/);
+  assert.match(shell, /<LandingPage[\s\S]{0,160}appStoreProof=\{appStoreProof\}[\s\S]{0,160}onContinueAsGuest=\{enterAsGuest\}[\s\S]{0,80}onOpenApp=\{enterApp\}/);
   assert.match(shell, /NEXT_PUBLIC_NATIVE_WEB_BUNDLE === "1" \|\| Capacitor\.isNativePlatform\(\)/);
   assert.match(shell, /function applyGuestEntry\(\)[\s\S]{0,500}ONBOARDING_PROGRESS_STORAGE_KEY, "guest"[\s\S]{0,220}FIRST_RUN_GATE_COMPLETE_STORAGE_KEY, "yes"/);
   assert.match(shell, /APP_ENTRY_SESSION_KEY = "aletheia_app_entry"/);
@@ -61,6 +64,9 @@ test("pricing, the support tiers, and the no-subscription promise are visible", 
   assert.match(pricing, /Account → Support the mission/);
   assert.match(pricingPage, /No subscription\. No locked counsel\./);
   assert.match(pricingPage, /SUPPORT_TIERS/);
+  assert.match(pricingPage, /export const revalidate = 21600;/);
+  assert.match(pricingPage, /const appStoreProof = await getAppStoreProof\(\);/);
+  assert.match(pricingPage, /<JsonLd data=\{productStructuredData\(appStoreProof\)\} \/>/);
 });
 
 test("visible privacy and discernment boundaries are on the landing page and gate", async () => {
@@ -238,22 +244,35 @@ test("structured data describes the organization, product offers, founder, and F
   assert.match(structured, /SUPPORT_TIERS\.map/);
   assert.match(structured, /priceCurrency: "USD"/);
   assert.match(structured, /FOUNDER_ABOUT_URL/);
-  assert.match(home, /<JsonLd data=\{siteStructuredData\(\)\} \/>/);
+  assert.match(structured, /proof: AppStoreProof = FALLBACK_APP_STORE_PROOF/);
+  assert.match(structured, /aggregateRating:[\s\S]{0,220}ratingValue: proof\.rating,[\s\S]{0,80}ratingCount: proof\.ratingCount/);
+  assert.match(structured, /review: proof\.reviews\.map/);
+  assert.match(structured, /reviewRating:[\s\S]{0,100}ratingValue: review\.rating/);
+  assert.match(home, /<JsonLd data=\{siteStructuredData\(appStoreProof\)\} \/>/);
   assert.match(about, /<JsonLd data=\{aboutStructuredData\(\)\} \/>/);
-  assert.match(pricing, /<JsonLd data=\{productStructuredData\(\)\} \/>/);
+  assert.match(pricing, /<JsonLd data=\{productStructuredData\(appStoreProof\)\} \/>/);
   assert.match(compare, /faqStructuredData\(faqs\)/);
   assert.match(compare, /breadcrumbStructuredData/);
   assert.match(compare, /<table/);
   assert.match(compare, /<details/);
 });
 
-test("about, rating proof, and founder story stay honest", async () => {
+test("about, rating proof, and founder story stay honest and sync automatically", async () => {
   const landing = await read("src/components/landing-page.tsx");
   const about = await read("src/app/about/page.tsx");
 
-  assert.match(landing, /5\.0 out of 5 on the App Store/);
-  assert.match(landing, /Based on 1 App Store rating/);
-  assert.match(landing, /rather show you real ratings and real\s+words than invent testimonials/);
+  assert.match(landing, /appStoreProof = FALLBACK_APP_STORE_PROOF/);
+  assert.match(landing, /appStoreProof\.rating\.toFixed\(1\)/);
+  assert.match(landing, /ratingCountLabel\(appStoreProof\.ratingCount\)/);
+  assert.match(landing, /synced automatically/);
+  assert.match(landing, /Real proof, not placeholder testimonials/);
+  assert.match(landing, /appear here automatically — unedited and attributed/);
+  assert.match(landing, /Recent App Store reviews/);
+  assert.match(landing, /appStoreProof\.reviews\.map/);
+  assert.match(landing, /<ReviewCard key=\{review\.id\} review=\{review\} \/>/);
+  assert.match(landing, /appStoreProof\.appStoreUrl/);
+  assert.doesNotMatch(landing, /5\.0 out of 5 on the App Store/);
+  assert.doesNotMatch(landing, /Based on 1 App Store rating/);
   assert.match(landing, /Built by Tobi Ojekunle/);
   assert.match(landing, /\/landing\/tobi-ojekunle\.jpg/);
   assert.match(about, /Built by Tobi Ojekunle/);

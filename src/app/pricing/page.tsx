@@ -12,6 +12,10 @@ import {
   SUPPORT_TIERS,
 } from "@/lib/site";
 import { productStructuredData } from "@/lib/structured-data";
+import { getAppStoreProof } from "@/lib/app-store-proof";
+
+// Keep the product schema's App Store rating in sync with the homepage.
+export const revalidate = 21600;
 
 const title = "Pricing | Aletheia — Free to Install, One-Time Support";
 const description =
@@ -66,10 +70,11 @@ const pricingFaqs = [
   },
 ] as const;
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const appStoreProof = await getAppStoreProof();
   return (
     <div className="min-h-dvh bg-[#eef2ef] text-[#1d2c26]">
-      <JsonLd data={productStructuredData()} />
+      <JsonLd data={productStructuredData(appStoreProof)} />
       <SiteHeader />
 
       <main id="main-content">

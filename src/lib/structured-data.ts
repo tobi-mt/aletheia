@@ -1,4 +1,8 @@
 import {
+  FALLBACK_APP_STORE_PROOF,
+  type AppStoreProof,
+} from "@/lib/app-store-proof";
+import {
   APP_STORE_DEVELOPER_URL,
   APP_STORE_URL,
   FOUNDER_ABOUT_URL,
@@ -59,7 +63,8 @@ function websiteNode() {
   };
 }
 
-function productNode() {
+function productNode(proof: AppStoreProof = FALLBACK_APP_STORE_PROOF) {
+  const hasRating = proof.ratingCount > 0 && proof.rating > 0;
   return {
     "@type": "Product",
     "@id": productId,
@@ -73,13 +78,34 @@ function productNode() {
       `${SITE_URL}/landing/decisions.jpg`,
       `${SITE_URL}/landing/journal.jpg`,
     ],
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: 5,
-      ratingCount: 1,
-      bestRating: 5,
-      worstRating: 1,
-    },
+    ...(hasRating
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: proof.rating,
+            ratingCount: proof.ratingCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+    ...(proof.reviews.length > 0
+      ? {
+          review: proof.reviews.map((review) => ({
+            "@type": "Review",
+            author: { "@type": "Person", name: review.author },
+            ...(review.updatedAt ? { datePublished: review.updatedAt.slice(0, 10) } : {}),
+            name: review.title,
+            reviewBody: review.body,
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: review.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          })),
+        }
+      : {}),
     offers: [
       {
         "@type": "Offer",
@@ -106,17 +132,17 @@ function productNode() {
   };
 }
 
-export function siteStructuredData() {
+export function siteStructuredData(proof?: AppStoreProof) {
   return {
     "@context": "https://schema.org",
-    "@graph": [organizationNode(), websiteNode(), productNode()],
+    "@graph": [organizationNode(), websiteNode(), productNode(proof)],
   };
 }
 
-export function productStructuredData() {
+export function productStructuredData(proof?: AppStoreProof) {
   return {
     "@context": "https://schema.org",
-    "@graph": [organizationNode(), productNode()],
+    "@graph": [organizationNode(), productNode(proof)],
   };
 }
 
